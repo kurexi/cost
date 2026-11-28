@@ -295,9 +295,10 @@ run that is already finished:
    --per-locale 600 --users-per-locale 60 --seed 4 --novel-share 0.5`:
    4,200 cases, 420 users, fingerprint `9c208ad58ed4d37a`, git-ignored) as
    `runs/teacher-train-2`, and the real receipts' `train-receipts` (see
-   *Real receipts*) as `runs/teacher-train-receipts`; then on `dev-novel`
-   and `dev-receipts` for its rows there;
-2. `sft_data.py teacher-train teacher-train-2 teacher-train-receipts` → one
+   *Real receipts*) as `runs/teacher-train-receipts`, and CORD's
+   `train-cord` (see *CORD*) as `runs/teacher-train-cord`; then on
+   `dev-novel`, `dev-receipts` and `dev-cord` for its rows there;
+2. `sft_data.py teacher-train teacher-train-2 teacher-train-receipts teacher-train-cord` → one
    pairs file from every run named (with `--doubt-confidence` for the wrong
    drafts). It stops if a run's `transcripts.jsonl` is missing;
 3. `train_sft.py` → a LoRA adapter (`LOSS` in the
