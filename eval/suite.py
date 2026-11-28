@@ -15,8 +15,16 @@ RUNS = os.path.join(RECORDS, "runs")
 def read_jsonl(path):
     if not os.path.exists(path):
         return []
+    rows = []
     with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+        for number, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                raise SystemExit(f"{path}: line {number} isn't JSON: {line[:80]!r}") from None
+    return rows
 
 
 def append_jsonl(path, row):
