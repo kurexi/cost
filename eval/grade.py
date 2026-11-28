@@ -101,7 +101,10 @@ def score_case(case, result, user):
     s["amount"] = float(draft["amount_minor"] == gold["amountMinorUnits"])
     gold_instrument = gold.get("paymentInstrument", "")
     is_instrument = bool(gold_instrument) and fold(draft["merchant"]) == fold(gold_instrument)
-    s["merchant"] = float(names_match(draft["merchant"], gold["merchantAccepted"]) and not is_instrument)
+    if gold["merchantAccepted"]:
+        s["merchant"] = float(names_match(draft["merchant"], gold["merchantAccepted"]) and not is_instrument)
+    else:
+        s["merchant"] = float(not fold(draft["merchant"]))
     mode = gold["paymentInstrumentMode"]
     if mode == "none":
         s["instrument"] = float(draft["payment_instrument"] == "")
@@ -110,7 +113,9 @@ def score_case(case, result, user):
     else:
         s["instrument"] = 1.0
 
-    if gold["categoryAccepted"]:
+    if gold.get("categoryMode") == "any":
+        s["category"] = 1.0
+    elif gold["categoryAccepted"]:
         s["category"] = float(any(draft["category"].casefold() == title.casefold()
                                   for title in gold["categoryAccepted"]))
     else:

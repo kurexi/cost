@@ -27,6 +27,7 @@ sft.ipynb       one round of distillation: the teacher on every train suite, gen
 train_grpo.py   GRPO from an SFT adapter: whole sessions of the real loop, sampled in-process and graded with the reward
 grpo.ipynb      GRPO: train-rl suite, train_grpo.py, pick a kept step on val-rl, merge, bf16 score
 real_receipts.py turns a receipt dataset (OCR text or images, with labelled merchant, total and date) into a train suite and an eval suite
+cord_receipts.py turns CORD (Indonesian receipts, CC-BY-4.0, no merchant or date labelled) into train-cord and dev-cord
 ocr_macos.py    reads receipt photos into text with macOS's own OCR, as the app does, for real_receipts.py --text-dir
 real_receipts_eval.ipynb the baseline on real receipts, before any training on them: convert, score the shipped GGUF, the untuned 0.8B and the teacher on dev-receipts, audit the gold
 audit.py        the cases a run gets wrong, field by field, beside other runs' answers and the gold: where every run misses, suspect the gold
@@ -48,7 +49,8 @@ tables and the charts from the graded runs in it.
 ## What is published
 
 - **In this repository:** the code, the frozen evaluation suites
-  (`suites/dev`, `dev-novel`, `dev-varied`, `holdout`), the scores
+  (`suites/dev`, `dev-novel`, `dev-varied`, `holdout`, and `dev-cord`
+  from CORD, under its CC-BY-4.0 licence), the scores
   (`BENCHMARK.md`, the README's tables and the charts), and in
   `eval-records/` the metadata of the benchmark's runs: each run's
   `meta.json` (suite and contract fingerprints, agent code, run settings)
@@ -434,6 +436,48 @@ wrong is rebuilt before anything is trained on it.
 `sft.ipynb` then trains on `train-receipts` beside the generated train
 suites (see *Distilling the teacher*) and scores the result on `dev`,
 `dev-novel` and `dev-receipts` against these baseline rows.
+
+### CORD
+
+[CORD](https://github.com/clovaai/cord) (Park et al., 2019, CC-BY-4.0) is
+1,000 Indonesian receipts, mostly from restaurants and cafés. It labels
+every amount on a receipt apart: the total, the subtotal, tax, service
+charge, the cash handed over and the change. Picking the total among them
+is where the 0.8B falls furthest behind its teacher on real receipts, so
+CORD trains and tests exactly that. Its store details were removed for
+privacy, and no date or time is labelled.
+
+```bash
+python3 cord_receipts.py --source ~/data/cord-v2
+```
+
+`--source` is a download of
+[naver-clova-ix/cord-v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2)
+(its `data/*.parquet`), or CORD's own release with its `json/` folders.
+The text is CORD's labelled words, set out line by line from their boxes.
+Each receipt is one case for a user whose currency is IDR, with no past
+records:
+- The gold total is the labelled `total_price`, read as rupiah (`59.000`
+  is 59,000). Where none is labelled, it is the printed `total_etc`, cash
+  less change, or the one card payment; otherwise the receipt is dropped.
+- The merchant, the date and the time are empty, as the agent's
+  instructions ask when the content doesn't show them. A merchant or date
+  in the answer is wrong.
+- The category is graded only for a meal: at least half the items name
+  food or drink, and none looks like retail stock (a weight or volume,
+  medicine, toiletries, fuel, tickets). Then Dining or Coffee is right.
+  For the others (`category_not_graded`) any category is.
+- Traits mark what makes the total hard: `tax_or_service_added`,
+  `cash_and_change_printed`, `paid_by_card_or_wallet`.
+
+CORD's own split decides the suites: `train-cord` (738 cases) is its
+train split, and `dev-cord` (194 cases, fingerprint `6cf26bd984e258b7`)
+its validation and test splits. A train receipt whose text repeats an
+evaluation receipt is dropped. `dev-cord` is committed and frozen, and
+`sft_data.py` refuses it; `train-cord` is rebuilt the same every time.
+Its text is cleaner than the app's OCR, without the header and footer
+lines CORD doesn't label, so a score on it says how well the total is
+picked, not how well a whole photo is read.
 
 ## GRPO
 

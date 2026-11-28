@@ -15,7 +15,8 @@ SHOWN = {
                else decimal_string(d["amount_minor"], d["currency"] or "USD")),
     "currency": (lambda g: g["currencyCode"], lambda d: d["currency"]),
     "merchant": (lambda g: " | ".join(g["merchantAccepted"]), lambda d: d["merchant"]),
-    "category": (lambda g: " | ".join(g["categoryAccepted"]) or f"(proposal) {g['proposedCategory']}",
+    "category": (lambda g: "(any)" if g.get("categoryMode") == "any"
+                 else " | ".join(g["categoryAccepted"]) or f"(proposal) {g['proposedCategory']}",
                  lambda d: d["category"] or f"(proposal) {d['proposed_category']}"),
     "date": (lambda g: g["purchaseDate"], lambda d: d["date"]),
     "time": (lambda g: g["purchaseTime"], lambda d: d["time"]),
