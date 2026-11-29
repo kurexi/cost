@@ -25,10 +25,11 @@ train_sft.py    LoRA SFT on those pairs, the loss on completions only
 merge_lora.py   merges a train_sft.py adapter into a copy of the base checkpoint, in the layout llama.cpp converts
 sft.ipynb       one round of distillation: the teacher on every train suite, generated and real, pairs, SFT, merge, bf16 scores
 train_grpo.py   GRPO from an SFT adapter: whole sessions of the real loop, sampled in-process and graded with the reward
-grpo.ipynb      GRPO: train-rl suite, train_grpo.py, pick a kept step on val-rl, merge, bf16 score
+grpo.ipynb      GRPO: train-rl-mix suite, train_grpo.py, pick a kept step on val-mix, merge, bf16 scores on every dev suite
 real_receipts.py turns a receipt dataset (OCR text or images, with labelled merchant, total and date) into a train suite and an eval suite
 cord_receipts.py turns CORD (Indonesian receipts, CC-BY-4.0, no merchant or date labelled) into train-cord and dev-cord
 nonspending.py  writes train-nonspend: messages that aren't spending, drawn anew so none repeats a frozen suite
+mix_suites.py   draws a suite from several (train-rl-mix for GRPO, val-mix to pick its checkpoint)
 ocr_macos.py    reads receipt photos into text with macOS's own OCR, as the app does, for real_receipts.py --text-dir
 real_receipts_eval.ipynb the baseline on real receipts, before any training on them: convert, score the shipped GGUF, the untuned 0.8B and the teacher on dev-receipts, audit the gold
 audit.py        the cases a run gets wrong, field by field, beside other runs' answers and the gold: where every run misses, suspect the gold
@@ -505,10 +506,31 @@ picked, not how well a whole photo is read.
 
 ## GRPO
 
-`grpo.ipynb` continues an SFT adapter with `train_grpo.py` on `train-rl`
-(`make_suite.py --name train-rl --per-locale 100 --users-per-locale 10
---seed 2 --novel-share 0.5`, 700 cases, fingerprint `3b7e550726f6949b`,
-git-ignored). Each step runs 8 cases × 8 sampled sessions and grades each
+`grpo.ipynb` continues an SFT adapter with `train_grpo.py` on
+`train-rl-mix`, so the student practises every kind of case it was
+distilled on and doesn't drift from what GRPO wouldn't show it.
+`mix_suites.py` draws its 640 cases (fingerprint `af563046ec2fdbb0`,
+git-ignored) from:
+
+- 360 of `train-rl` (`make_suite.py --name train-rl --per-locale 100
+  --users-per-locale 10 --seed 2 --novel-share 0.5`, 700 cases, fingerprint
+  `3b7e550726f6949b`), without the 53 whose content a frozen suite repeats;
+- 120 of `train-receipts` and 80 of `train-cord`;
+- 80 new non-spending messages (`nonspending.py --name train-rl-nonspend
+  --seed 72 --users-per-locale 4 --per-user 3`, fingerprint
+  `4a1832a2d5d75fd3`).
+
+```bash
+python3 mix_suites.py --name train-rl-mix --seed 81 --part train-rl:360 --part train-receipts:120 --part train-cord:80 --part train-rl-nonspend:80
+python3 mix_suites.py --name val-mix --seed 82 --part val-rl:all --part val-nonspend:40 --part train-receipts:60 --part train-cord:40 --exclude train-rl --exclude train-rl-mix
+```
+
+The checkpoint is picked on `val-mix` (382 cases, fingerprint
+`f555f06d8c360ff7`): `val-rl` (`--seed 3 --per-locale 40
+--users-per-locale 10 --novel-share 0.5`) without what a frozen suite or
+`train-rl` repeats, 40 of `val-nonspend` (`nonspending.py --seed 73
+--users-per-locale 4 --per-user 3`), and receipts that aren't in
+`train-rl-mix`. Each step runs 8 cases × 8 sampled sessions and grades each
 session with `grade.reward`. The student is moved towards the sessions that
 beat their group's mean, with one update per batch of sessions.
 
