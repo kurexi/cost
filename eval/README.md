@@ -28,6 +28,7 @@ train_grpo.py   GRPO from an SFT adapter: whole sessions of the real loop, sampl
 grpo.ipynb      GRPO: train-rl suite, train_grpo.py, pick a kept step on val-rl, merge, bf16 score
 real_receipts.py turns a receipt dataset (OCR text or images, with labelled merchant, total and date) into a train suite and an eval suite
 cord_receipts.py turns CORD (Indonesian receipts, CC-BY-4.0, no merchant or date labelled) into train-cord and dev-cord
+nonspending.py  writes train-nonspend: messages that aren't spending, drawn anew so none repeats a frozen suite
 ocr_macos.py    reads receipt photos into text with macOS's own OCR, as the app does, for real_receipts.py --text-dir
 real_receipts_eval.ipynb the baseline on real receipts, before any training on them: convert, score the shipped GGUF, the untuned 0.8B and the teacher on dev-receipts, audit the gold
 audit.py        the cases a run gets wrong, field by field, beside other runs' answers and the gold: where every run misses, suspect the gold
@@ -179,6 +180,26 @@ RL split the same way (`--name train-rl-2 --per-locale 100 --users-per-locale 10
 --seed 6 --novel-share 0.5 --variety 0.6`: 700 cases, 205 varied, fingerprint
 `b86de03ecc846bca`).
 
+### Messages that aren't spending
+
+`make_suite.py` draws its non-spending cases from a few fixed messages per
+language, and the frozen suites use the same ones. So nearly every
+non-spending case of a generated train suite repeats a frozen suite word for
+word, and `sft_data.py` leaves it out of the pairs (`frozen_content` in its
+stats). `nonspending.py` writes a train suite of only these messages, from
+templates whose codes, amounts, names, shops, couriers and times are drawn
+anew: passcodes, refunds, money received, salary, deliveries, reminders,
+declined and cancelled payments, released holds, promotions, balances, price
+drops and travel. The shops are each user's own, so a refund or a declined
+payment names a merchant the ledger knows. A message that repeats a frozen
+suite is drawn again.
+
+```bash
+python3 nonspending.py --name train-nonspend --seed 71 --users-per-locale 12 --per-user 8 --novel-share 0.5
+```
+
+That is 672 cases for 84 users, fingerprint `95e8f83b820df9f6`, git-ignored.
+
 ## Running a baseline
 
 Start the model server first, for example llama-server with Bonsai 27B on
@@ -296,9 +317,11 @@ run that is already finished:
    4,200 cases, 420 users, fingerprint `9c208ad58ed4d37a`, git-ignored) as
    `runs/teacher-train-2`, and the real receipts' `train-receipts` (see
    *Real receipts*) as `runs/teacher-train-receipts`, and CORD's
-   `train-cord` (see *CORD*) as `runs/teacher-train-cord`; then on
+   `train-cord` (see *CORD*) as `runs/teacher-train-cord`, and
+   `train-nonspend` (see *Messages that aren't spending*) as
+   `runs/teacher-train-nonspend`; then on
    `dev-novel`, `dev-receipts` and `dev-cord` for its rows there;
-2. `sft_data.py teacher-train teacher-train-2 teacher-train-receipts teacher-train-cord` → one
+2. `sft_data.py teacher-train teacher-train-2 teacher-train-receipts teacher-train-cord teacher-train-nonspend` → one
    pairs file from every run named (with `--doubt-confidence` for the wrong
    drafts). It stops if a run's `transcripts.jsonl` is missing;
 3. `train_sft.py` → a LoRA adapter (`LOSS` in the
