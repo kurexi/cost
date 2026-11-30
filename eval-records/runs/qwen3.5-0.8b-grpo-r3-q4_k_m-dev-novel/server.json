@@ -1,0 +1,23 @@
+{
+ "source": "models/qwen3.5-0.8b-grpo-r3",
+ "llama_cpp_tag": "b12400",
+ "llama_cpp_commit": "3e41ae69dba547d27d37a9bdad8b087a85c792c1",
+ "llama_cpp_binaries": "release",
+ "convert": "convert_hf_to_gguf.py --outtype bf16 --no-mtp",
+ "quantization": "Q4_K_M",
+ "gguf_bytes": 534702208,
+ "gguf_gib": 0.498,
+ "gguf_sha256": "e3c1de3fd2145ddd1352eed45b76e614d0da082dfa251355ec9c81875eacd4c6",
+ "server": "llama-server -ngl all -np 16 -c 262144 --jinja -cram 2048 -ctxcp 4",
+ "gpu": "NVIDIA L4",
+ "merge": {
+  "base": "models/qwen35-08b",
+  "adapter": "grpo/qwen3.5-0.8b-grpo-r3/step-080",
+  "merged": 186,
+  "modules": 186,
+  "scale": 2.0,
+  "largest_update": 0.02056378871202469,
+  "rank": 16,
+  "alpha": 32
+ }
+}
