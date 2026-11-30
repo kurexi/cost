@@ -31,7 +31,7 @@ cord_receipts.py turns CORD (Indonesian receipts, CC-BY-4.0, no merchant or date
 nonspending.py  writes train-nonspend: messages that aren't spending, drawn anew so none repeats a frozen suite
 mix_suites.py   draws a suite from several (train-rl-mix for GRPO, val-mix to pick its checkpoint)
 ocr_macos.py    reads receipt photos into text with macOS's own OCR, as the app does, for real_receipts.py --text-dir
-real_receipts_eval.ipynb the baseline on real receipts, before any training on them: convert, score the shipped GGUF, the untuned 0.8B and the teacher on dev-receipts, audit the gold
+real_receipts_eval.ipynb the baseline on real receipts, before any training on them: convert, score the GGUF shipped then (GRPO round 2), the untuned 0.8B and the teacher on dev-receipts, audit the gold
 audit.py        the cases a run gets wrong, field by field, beside other runs' answers and the gold: where every run misses, suspect the gold
 suites/         dev (280 cases), dev-novel (280, invented merchants and items), dev-varied (280, varied tills) and holdout (140), committed and frozen
 novel_names.py  invents merchants and item names per simulated user, from two disjoint halves (train, eval)
@@ -289,7 +289,7 @@ small differences with that in mind.
 ## Comparing a student with its baseline
 
 ```bash
-python3 compare.py qwen3.5-0.8b-q8_0 qwen3.5-0.8b-grpo-r2-q8_0
+python3 compare.py qwen3.5-0.8b-q8_0 qwen3.5-0.8b-grpo-r3-q8_0
 ```
 
 The first run is the baseline. Each later run gets a change per metric, with
@@ -328,10 +328,12 @@ run that is already finished:
 3. `train_sft.py` → a LoRA adapter (`LOSS` in the
    notebook: per token);
 4. `merge_lora.py` → a merged Hugging Face folder, which
-   `baseline_gguf.ipynb` (`SOURCE`, `NAME`) converts and scores on `dev`
-   and `dev-novel` as `<NAME>-q8_0`, `<NAME>-q8_0-dev-novel`,
-   `<NAME>-q4_k_m`, `<NAME>-q4_k_m-dev-novel`. The untuned 0.8B needs its
-   `dev-novel` rows too: the same notebook with `SUITES = ["dev-novel"]`.
+   `baseline_gguf.ipynb` (`SOURCE`, `NAME`) converts and scores on `dev`,
+   `dev-novel`, `dev-receipts` and `dev-cord` as `<NAME>-q8_0`,
+   `<NAME>-q8_0-dev-novel` and so on, then `<NAME>-q4_k_m` the same way.
+   Its last cell publishes the GGUF to Hugging Face, in place of the file
+   there. The untuned 0.8B needs its `dev-novel` rows too: the same
+   notebook with `SUITES = ["dev-novel"]`.
 
 **What a pair is.** Every model call in a kept session gives one
 (prompt, completion) pair, which is the format `train_sft.py` reads. The
@@ -438,7 +440,7 @@ because the dataset's licence decides what may be published.
 
 **Evaluate before training.** `real_receipts_eval.ipynb` converts the
 dataset and scores these on `dev-receipts`:
-- the shipped file (`kurexi/cost-0.8b-q8`, checked by SHA-256) and the
+- the file shipped then (GRPO round 2, `kurexi/cost-0.8b-q8`, checked by SHA-256) and the
   4-bit one, through llama-server as in `baseline_gguf.ipynb`. The
   shipped file is also rerun on `dev` and compared with its earlier `dev`
   run, so a change of server can't pass for a change in the model;

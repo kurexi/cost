@@ -3,7 +3,7 @@ import json
 import os
 from xml.sax.saxutils import escape
 
-from suite import RUNS
+from suite import RUNS, first_run
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "charts")
@@ -18,14 +18,14 @@ THEMES = {
 
 TEACHER = "qwen3.8-27b-fp8-v5"
 RELEASED = "qwen3.5-0.8b-q8_0"
-SHIPPED = "qwen3.5-0.8b-grpo-r2-q8_0"
-FOUR_BIT = "qwen3.5-0.8b-grpo-r2-q4_k_m"
+TRAINED = "qwen3.5-0.8b-grpo-r3-bf16"
+SHIPPED = first_run("qwen3.5-0.8b-grpo-r3-q8_0", TRAINED)
+FOUR_BIT = "qwen3.5-0.8b-grpo-r3-q4_k_m"
 PATH = (
     ("As released", "fp16", "qwen3.5-0.8b-fp16"),
-    ("Distilled", "SFT r3, bf16", "qwen3.5-0.8b-sft-r3-bf16"),
-    ("+ RL", "GRPO r2, bf16", "qwen3.5-0.8b-grpo-r2-bf16"),
-    ("Shipped", "Q8_0 GGUF", SHIPPED),
-)
+    ("Distilled", "SFT r7, bf16", "qwen3.5-0.8b-sft-r7-bf16"),
+    ("+ RL", "GRPO r3, bf16", TRAINED),
+) + ((("Shipped", "Q8_0 GGUF", SHIPPED),) if SHIPPED != TRAINED else ())
 COMPARED = (("27B teacher", TEACHER, "s3"), ("0.8B as released", RELEASED, "s2"), ("0.8B trained, shipped", SHIPPED, "s1"))
 FIELDS = (
     ("Spending or not", "is_spending"), ("Amount", "amount"), ("Currency", "currency"), ("Merchant", "merchant"),
@@ -112,7 +112,7 @@ def text_width(s, size):
 def path_chart(theme):
     runs = [(label, detail, summary(run), summary(f"{run}-dev-novel")) for label, detail, run in PATH]
     teacher = summary(TEACHER)
-    svg = Svg(760, 400, theme, "Distillation makes it right; RL makes it careful",
+    svg = Svg(760, 400, theme, "Distillation makes it right; RL adds a little more",
               "The shipped model at each step, on the 280 dev cases and the dev-novel ones (names never seen)")
     left, right, top, bottom = 64, 600, 104, 330
     y_of = lambda v: bottom - v * (bottom - top)

@@ -12,6 +12,10 @@ RECORDS = os.path.abspath(os.environ.get("SPENDING_EVAL_RECORDS") or HERE)
 RUNS = os.path.join(RECORDS, "runs")
 
 
+def first_run(*names):
+    return next((name for name in names if os.path.exists(os.path.join(RUNS, name, "meta.json"))), names[-1])
+
+
 def read_jsonl(path):
     if not os.path.exists(path):
         return []
