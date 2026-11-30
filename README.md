@@ -53,8 +53,10 @@ All of them run the same agent on the same 280 cases (`dev`: receipts,
 emails, bank and wallet notifications, notes and non-spending messages in
 seven languages). `dev-novel` is the same mix with the merchants and item
 names invented, so a score there can't come from having seen the shop
-before. The trained 0.8B scores about the same on both, and as well as
-its teacher on `dev-novel`.
+before. The shipped 0.8B scores as well as its teacher on `dev-novel`.
+The 4-bit file is as good on `dev` but falls behind there (77% against
+81%), and on every suite it files more wrong records without asking,
+which is why the 8-bit one ships.
 
 - **Records right**: whether it is spending, the amount, the currency, the
   merchant and the category are all right.
@@ -69,9 +71,9 @@ its teacher on `dev-novel`.
 ```mermaid
 xychart-beta
     title "Records right on dev (record_core)"
-    x-axis ["27B teacher", "0.8B as released", "0.8B trained, shipped"]
+    x-axis ["27B teacher", "0.8B as released", "0.8B trained, shipped", "0.8B trained, 4-bit"]
     y-axis "share of 280 cases" 0 --> 1
-    bar [0.887, 0.226, 0.858]
+    bar [0.887, 0.226, 0.858, 0.869]
 ```
 
 | | weights | records right on `dev` | on `dev-novel` (names never seen) | wrong records it would file unreviewed | tool calls a case (wasted) | ran out of tool budget |
@@ -79,6 +81,7 @@ xychart-beta
 | 27B teacher | Qwen3.8-27B, FP8 | 89% (85%–92%) | 81% | 18% | 2.2 (0.1) | 1% of cases |
 | 0.8B as released | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 23% (18%–28%) | not run | 80% | 4.9 (2.5) | 38% of cases |
 | 0.8B trained, shipped | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 86% (81%–90%) | 81% | 15% | 1.7 (0.1) | 5% of cases |
+| 0.8B trained, 4-bit | Qwen3.5-0.8B, Q4_K_M, 0.53 GB GGUF | 87% (83%–91%) | 77% | 19% | 1.5 (0.1) | 5% of cases |
 <!-- board:end -->
 
 <picture>
@@ -111,6 +114,7 @@ label.
 | 27B teacher | Qwen3.8-27B, FP8 | 80% (73%–87%) | 95% | 27% | 3.1 (0.1) | 2% of cases |
 | 0.8B as released | Qwen3.5-0.8B, FP16 | 26% (18%–34%) | 59% | 71% | 3.4 (1.4) | 15% of cases |
 | 0.8B trained, shipped | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 80% (73%–87%) | 91% | 20% | 3.2 (0.1) | 2% of cases |
+| 0.8B trained, 4-bit | Qwen3.5-0.8B, Q4_K_M, 0.53 GB GGUF | 79% (72%–86%) | 90% | 24% | 2.9 (0.1) | 4% of cases |
 
 The shipped 0.8B gets as many of these records right as the teacher. It
 is a little behind on the amount (91% against 95%). Its 11 wrong amounts
@@ -136,6 +140,7 @@ agent's instructions ask when the content doesn't show them.
 | 27B teacher | Qwen3.8-27B, FP8 | 44% (38%–52%) | 98% | 51% | 2.3 (0.1) | 2% of cases |
 | 0.8B as released | Qwen3.5-0.8B, FP16 | 1% (0%–3%) | 65% | 75% | 5.2 (2.6) | 53% of cases |
 | 0.8B trained, shipped | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 89% (85%–93%) | 98% | 4% | 1.8 (0.0) | 0% of cases |
+| 0.8B trained, 4-bit | Qwen3.5-0.8B, Q4_K_M, 0.53 GB GGUF | 89% (84%–93%) | 98% | 5% | 1.6 (0.0) | 0% of cases |
 
 The teacher finds the total as often, but half the time it names a
 merchant the receipt doesn't show; the trained 0.8B, which trained on
