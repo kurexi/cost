@@ -231,6 +231,52 @@ The model talks to any OpenAI-compatible server (llama-server, Ollama, LM
 Studio, vLLM). Long sessions are compacted as they go, so a small context
 window is enough.
 
+## Acknowledgements
+
+This builds on other people's work.
+
+**Models.** The student,
+[Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B), is the base of
+every published file, and the teacher is
+[Qwen3.8-27B](https://huggingface.co/Qwen/Qwen3.8-27B-FP8). Both are by the
+Qwen team.
+
+**Data.**
+- [CORD](https://github.com/clovaai/cord): S. Park, S. Shin, B. Lee,
+  J. Lee, J. Surh, M. Seo and H. Lee, "CORD: A Consolidated Receipt Dataset
+  for Post-OCR Parsing", Document Intelligence Workshop at NeurIPS 2019.
+  It is used under CC-BY-4.0, through
+  [naver-clova-ix/cord-v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2).
+  `train-cord` and `dev-cord` are made from it, and `dev-cord` is published
+  here under the same licence.
+- [dhiaznaidi/receiptdatasetssd300v2](https://www.kaggle.com/datasets/dhiaznaidi/receiptdatasetssd300v2)
+  on Kaggle gives the real receipts of `train-receipts` and `dev-receipts`.
+  They aren't redistributed here.
+
+**Methods.**
+- LoRA: E. J. Hu et al., "LoRA: Low-Rank Adaptation of Large Language
+  Models", 2021, [arXiv:2106.09685](https://arxiv.org/abs/2106.09685).
+- GRPO: Z. Shao et al., "DeepSeekMath: Pushing the Limits of Mathematical
+  Reasoning in Open Language Models", 2024,
+  [arXiv:2402.03300](https://arxiv.org/abs/2402.03300).
+
+**Software.**
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) converts, quantizes
+  and serves the GGUF files.
+- [vLLM](https://github.com/vllm-project/vllm) serves the teacher and the
+  unquantized student.
+- Training uses [PyTorch](https://pytorch.org),
+  [Transformers](https://github.com/huggingface/transformers),
+  [PEFT](https://github.com/huggingface/peft) and
+  [safetensors](https://github.com/huggingface/safetensors), with
+  [flash-linear-attention](https://github.com/fla-org/flash-linear-attention)
+  for Qwen3.5's DeltaNet layers.
+- [XGrammar](https://github.com/mlc-ai/xgrammar) keeps sampled answers
+  within the JSON schema.
+- Apple's Vision framework, through
+  [PyObjC](https://github.com/ronaldoussoren/pyobjc), reads the receipt
+  photos.
+
 ## More
 
 - [USAGE.md](USAGE.md): running the agent on your own ledger.
