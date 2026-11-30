@@ -1,21 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="290" viewBox="0 0 760 290" font-family='system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif' role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="324" viewBox="0 0 760 324" font-family='system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif' role="img">
 <title>Tool calls a case: fewer, and almost none wasted</title>
-<desc>27B teacher: 2.2 calls, 0.1 wasted; As released (fp16): 5.2 calls, 2.4 wasted; Distilled (SFT r7, bf16): 2.5 calls, 0.5 wasted; + RL (GRPO r3, bf16): 1.6 calls, 0.1 wasted</desc>
-<rect width="760" height="290" rx="8" fill="#ffffff"/>
+<desc>27B teacher: 2.2 calls, 0.1 wasted; As released (fp16): 5.2 calls, 2.4 wasted; Distilled (SFT r7, bf16): 2.5 calls, 0.5 wasted; + RL (GRPO r3, bf16): 1.6 calls, 0.1 wasted; Shipped (Q8_0 GGUF): 1.7 calls, 0.1 wasted</desc>
+<rect width="760" height="324" rx="8" fill="#ffffff"/>
 <text x="24.0" y="34.0" font-size="16" font-weight="600" fill="#191919" text-anchor="start">Tool calls a case: fewer, and almost none wasted</text>
 <text x="24.0" y="56.0" font-size="13" font-weight="400" fill="#666666" text-anchor="start">Mean over the 280 dev cases; 12 allowed; a wasted call was refused, repeated, unknown or invalid</text>
-<line x1="230.0" y1="98.0" x2="230.0" y2="240.0" stroke="#c2c2c2" stroke-width="1"/>
-<text x="230.0" y="258.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">0</text>
-<line x1="308.0" y1="98.0" x2="308.0" y2="240.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="308.0" y="258.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">1</text>
-<line x1="386.1" y1="98.0" x2="386.1" y2="240.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="386.1" y="258.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">2</text>
-<line x1="464.1" y1="98.0" x2="464.1" y2="240.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="464.1" y="258.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">3</text>
-<line x1="542.1" y1="98.0" x2="542.1" y2="240.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="542.1" y="258.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">4</text>
-<line x1="620.2" y1="98.0" x2="620.2" y2="240.0" stroke="#e7e7e7" stroke-width="1"/>
-<text x="620.2" y="258.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">5</text>
+<line x1="230.0" y1="98.0" x2="230.0" y2="274.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="230.0" y="292.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">0</text>
+<line x1="308.0" y1="98.0" x2="308.0" y2="274.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="308.0" y="292.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">1</text>
+<line x1="386.1" y1="98.0" x2="386.1" y2="274.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="386.1" y="292.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">2</text>
+<line x1="464.1" y1="98.0" x2="464.1" y2="274.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="464.1" y="292.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">3</text>
+<line x1="542.1" y1="98.0" x2="542.1" y2="274.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="542.1" y="292.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">4</text>
+<line x1="620.2" y1="98.0" x2="620.2" y2="274.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="620.2" y="292.0" font-size="12" font-weight="400" fill="#666666" text-anchor="middle">5</text>
 <text x="218.0" y="125.0" font-size="12" font-weight="400" fill="#191919" text-anchor="end">27B teacher</text>
 <path d="M230.0,113.0 H396.3 Q396.3,113.0 396.3,113.0 V129.0 Q396.3,129.0 396.3,129.0 H230.0 Z" fill="#257de0"/>
 <path d="M398.3,113.0 H399.6 Q400.9,113.0 400.9,114.3 V127.7 Q400.9,129.0 399.6,129.0 H398.3 Z" fill="#f47230"/>
@@ -32,6 +32,10 @@
 <path d="M230.0,215.0 H347.0 Q347.0,215.0 347.0,215.0 V231.0 Q347.0,231.0 347.0,231.0 H230.0 Z" fill="#257de0"/>
 <path d="M349.0,215.0 H352.7 Q356.4,215.0 356.4,218.7 V227.3 Q356.4,231.0 352.7,231.0 H349.0 Z" fill="#f47230"/>
 <text x="364.4" y="227.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">1.6 (0.1 wasted)</text>
+<text x="218.0" y="261.0" font-size="12" font-weight="400" fill="#191919" text-anchor="end">Shipped (Q8_0 GGUF)</text>
+<path d="M230.0,249.0 H348.5 Q348.5,249.0 348.5,249.0 V265.0 Q348.5,265.0 348.5,265.0 H230.0 Z" fill="#257de0"/>
+<path d="M350.5,249.0 H355.6 Q359.6,249.0 359.6,253.0 V261.0 Q359.6,265.0 355.6,265.0 H350.5 Z" fill="#f47230"/>
+<text x="367.6" y="261.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">1.7 (0.1 wasted)</text>
 <rect x="24" y="74" width="12" height="12" rx="3" fill="#257de0"/>
 <text x="42.0" y="84.0" font-size="12" font-weight="400" fill="#666666" text-anchor="start">Useful calls</text>
 <rect x="142.64000000000001" y="74" width="12" height="12" rx="3" fill="#f47230"/>

@@ -48,9 +48,6 @@ Hugging Face as [kurexi/cost-0.8b-q8](https://huggingface.co/kurexi/cost-0.8b-q8
 (`qwen3.5-0.8b-grpo-r3-q8_0.gguf`, the "0.8B trained, shipped" row below);
 the 4-bit file (`Q4_K_M`, 0.53 GB) is
 [kurexi/cost-0.8b-q4_k_m](https://huggingface.co/kurexi/cost-0.8b-q4_k_m).
-The trained model's rows are scored on its bf16 weights until its `Q8_0`
-file's runs are in; quantizing the previous release to `Q8_0` changed its
-`dev` score by less than a point.
 
 All of them run the same agent on the same 280 cases (`dev`: receipts,
 emails, bank and wallet notifications, notes and non-spending messages in
@@ -74,14 +71,14 @@ xychart-beta
     title "Records right on dev (record_core)"
     x-axis ["27B teacher", "0.8B as released", "0.8B trained, shipped"]
     y-axis "share of 280 cases" 0 --> 1
-    bar [0.887, 0.226, 0.854]
+    bar [0.887, 0.226, 0.858]
 ```
 
 | | weights | records right on `dev` | on `dev-novel` (names never seen) | wrong records it would file unreviewed | tool calls a case (wasted) | ran out of tool budget |
 |---|---|---|---|---|---|---|
 | 27B teacher | Qwen3.8-27B, FP8 | 89% (85%–92%) | 81% | 18% | 2.2 (0.1) | 1% of cases |
 | 0.8B as released | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 23% (18%–28%) | not run | 80% | 4.9 (2.5) | 38% of cases |
-| 0.8B trained, shipped | Qwen3.5-0.8B, BF16 | 85% (81%–89%) | 82% | 16% | 1.6 (0.1) | 4% of cases |
+| 0.8B trained, shipped | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 86% (81%–90%) | 81% | 15% | 1.7 (0.1) | 5% of cases |
 <!-- board:end -->
 
 <picture>
@@ -113,14 +110,14 @@ label.
 |---|---|---|---|---|---|---|
 | 27B teacher | Qwen3.8-27B, FP8 | 80% (73%–87%) | 95% | 27% | 3.1 (0.1) | 2% of cases |
 | 0.8B as released | Qwen3.5-0.8B, FP16 | 26% (18%–34%) | 59% | 71% | 3.4 (1.4) | 15% of cases |
-| 0.8B trained, shipped | Qwen3.5-0.8B, BF16 | 77% (70%–84%) | 88% | 23% | 3.2 (0.1) | 2% of cases |
+| 0.8B trained, shipped | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 80% (73%–87%) | 91% | 20% | 3.2 (0.1) | 2% of cases |
 
-The trained 0.8B gets 77% of these records right, against the teacher's
-80%. The gap is the amount: it gets 88% right, the teacher 95%. Its 14
-wrong amounts are spread over the usual traps: the amount before tax or
-service charge (3), the cash handed over (3), one line or a subtotal (3),
-the total before a discount (2) or before cash rounding (1). It also
-files more of its wrong records without asking than on `dev` (23%).
+The shipped 0.8B gets as many of these records right as the teacher. It
+is a little behind on the amount (91% against 95%). Its 11 wrong amounts
+fall into the usual traps: the amount before tax or service charge (3),
+the cash handed over (3), the total before cash rounding (2), one line or
+a subtotal (1), and two others. It also files more of its wrong records
+without asking than on `dev` (20%).
 [eval/real_receipts_eval.ipynb](eval/real_receipts_eval.ipynb) scores the
 untuned model and the teacher, and [eval/sft.ipynb](eval/sft.ipynb) trains
 on the other receipts of the dataset, beside the generated train suites.
@@ -138,7 +135,7 @@ agent's instructions ask when the content doesn't show them.
 |---|---|---|---|---|---|---|
 | 27B teacher | Qwen3.8-27B, FP8 | 44% (38%–52%) | 98% | 51% | 2.3 (0.1) | 2% of cases |
 | 0.8B as released | Qwen3.5-0.8B, FP16 | 1% (0%–3%) | 65% | 75% | 5.2 (2.6) | 53% of cases |
-| 0.8B trained, shipped | Qwen3.5-0.8B, BF16 | 90% (86%–94%) | 97% | 5% | 1.8 (0.0) | 0% of cases |
+| 0.8B trained, shipped | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 89% (85%–93%) | 98% | 4% | 1.8 (0.0) | 0% of cases |
 
 The teacher finds the total as often, but half the time it names a
 merchant the receipt doesn't show; the trained 0.8B, which trained on
@@ -196,7 +193,9 @@ Step by step, distillation is what makes the 0.8B get records right
 (20% to 83% on `dev`). Reinforcement learning adds a little more (85%) and
 cuts its tool calls by a third, but it also leaves it more confident when
 it is wrong: it would file 16% of records wrong without asking, against
-12% after distillation alone.
+12% after distillation alone. Turning it into an 8-bit GGUF costs nothing
+measurable: the shipped file scores within the margin of error of it on
+every suite (86% against 85% on `dev`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="eval/charts/path-dark.svg">
