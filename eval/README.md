@@ -61,7 +61,9 @@ tables and the charts from the graded runs in it.
   made.
 - **On Hugging Face:** the shipped models, as GGUF files
   ([kurexi/cost-0.8b-q8](https://huggingface.co/kurexi/cost-0.8b-q8),
-  [kurexi/cost-0.8b-q4_k_m](https://huggingface.co/kurexi/cost-0.8b-q4_k_m)).
+  [kurexi/cost-0.8b-q4_k_m](https://huggingface.co/kurexi/cost-0.8b-q4_k_m)),
+  and unquantized as bf16 safetensors to train further from
+  ([kurexi/cost-0.8b-bf16](https://huggingface.co/kurexi/cost-0.8b-bf16)).
 - **Not published:** what the runs generate (each run's sessions, grades
   and transcripts, and `RESULTS.md`), the records of the training steps
   (SFT and GRPO), the training pairs, the adapters and merged checkpoints, and everything made from the
@@ -332,7 +334,7 @@ run that is already finished:
    `dev-novel`, `dev-receipts` and `dev-cord` as `<NAME>-q8_0`,
    `<NAME>-q8_0-dev-novel` and so on, then `<NAME>-q4_k_m` the same way.
    Its last cell publishes the GGUF to Hugging Face, in place of the file
-   there. The untuned 0.8B needs its `dev-novel` rows too: the same
+   there, and with `Q8_0` the merged model unquantized too. The untuned 0.8B needs its `dev-novel` rows too: the same
    notebook with `SUITES = ["dev-novel"]`.
 
 **What a pair is.** Every model call in a kept session gives one
