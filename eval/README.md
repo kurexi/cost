@@ -62,11 +62,12 @@ tables and the charts from the graded runs in it.
 - **On Hugging Face:** the shipped models, as GGUF files
   ([kurexi/cost-0.8b-q8](https://huggingface.co/kurexi/cost-0.8b-q8),
   [kurexi/cost-0.8b-q4_k_m](https://huggingface.co/kurexi/cost-0.8b-q4_k_m)),
-  and unquantized as bf16 safetensors to train further from
-  ([kurexi/cost-0.8b-bf16](https://huggingface.co/kurexi/cost-0.8b-bf16)).
+  and the LoRA adapter they are merged from, to train further from with
+  `--init-adapter`
+  ([kurexi/cost-0.8b-lora](https://huggingface.co/kurexi/cost-0.8b-lora)).
 - **Not published:** what the runs generate (each run's sessions, grades
   and transcripts, and `RESULTS.md`), the records of the training steps
-  (SFT and GRPO), the training pairs, the adapters and merged checkpoints, and everything made from the
+  (SFT and GRPO), the training pairs, the merged checkpoints and every adapter but the shipped one, and everything made from the
   real receipts. The receipt suites hold the receipts' text and the
   runs on them quote it, and the dataset's licence decides what may be
   republished, so the real-receipt scores are given as totals only. The
@@ -334,8 +335,10 @@ run that is already finished:
    `dev-novel`, `dev-receipts` and `dev-cord` as `<NAME>-q8_0`,
    `<NAME>-q8_0-dev-novel` and so on, then `<NAME>-q4_k_m` the same way.
    Its last cell publishes the GGUF to Hugging Face, in place of the file
-   there, and with `Q8_0` the merged model unquantized too. The untuned 0.8B needs its `dev-novel` rows too: the same
-   notebook with `SUITES = ["dev-novel"]`.
+   there, and with `Q8_0` the LoRA adapter too, once it has checked that
+   the adapter on Qwen's current base gives the same merged model. The
+   untuned 0.8B needs its `dev-novel` rows too: the same notebook with
+   `SUITES = ["dev-novel"]`.
 
 **What a pair is.** Every model call in a kept session gives one
 (prompt, completion) pair, which is the format `train_sft.py` reads. The

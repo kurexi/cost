@@ -14,8 +14,9 @@ method, category and tags, with how confident it is.
   `Q8_0`, 0.81 GB, the one the app ships.
 - [kurexi/cost-0.8b-q4_k_m](https://huggingface.co/kurexi/cost-0.8b-q4_k_m):
   `Q4_K_M`, 0.53 GB, smaller, a little weaker on names it has never seen.
-- [kurexi/cost-0.8b-bf16](https://huggingface.co/kurexi/cost-0.8b-bf16):
-  the same model unquantized (bf16 safetensors), to train further from.
+- [kurexi/cost-0.8b-lora](https://huggingface.co/kurexi/cost-0.8b-lora):
+  the LoRA adapter for Qwen3.5-0.8B that both are made from, to train
+  further from.
 
 How to run them: [USAGE.md](USAGE.md).
 
