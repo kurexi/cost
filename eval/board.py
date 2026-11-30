@@ -5,7 +5,7 @@ import os
 
 from grade import grade_run
 from spending_agent import draft as contract
-from suite import HERE, RECORDS, RUNS, load_suite
+from suite import HERE, RECORDS, RUNS, first_run, load_suite
 
 RESULTS = os.path.join(RECORDS, "RESULTS.md")
 BENCHMARK = os.path.join(HERE, "BENCHMARK.md")
@@ -13,8 +13,9 @@ README = os.path.join(HERE, "..", "README.md")
 HEADLINE = (
     ("27B teacher", "qwen3.8-27b-fp8-v5", "Qwen3.8-27B", "FP8"),
     ("0.8B as released", "qwen3.5-0.8b-q8_0", "Qwen3.5-0.8B", None),
-    ("0.8B trained, shipped", "qwen3.5-0.8b-grpo-r2-q8_0", "Qwen3.5-0.8B", None),
-    ("0.8B trained, 4-bit", "qwen3.5-0.8b-grpo-r2-q4_k_m", "Qwen3.5-0.8B", None),
+    ("0.8B trained, shipped", first_run("qwen3.5-0.8b-grpo-r3-q8_0", "qwen3.5-0.8b-grpo-r3-bf16"), "Qwen3.5-0.8B",
+     "BF16"),
+    ("0.8B trained, 4-bit", "qwen3.5-0.8b-grpo-r3-q4_k_m", "Qwen3.5-0.8B", None),
 )
 BEGIN, END = "<!-- board:begin -->", "<!-- board:end -->"
 NEW_RESULTS = f"# Spending agent results\n\n{BEGIN}\n{END}\n"
@@ -24,7 +25,7 @@ BOARD_SUITES = ("dev", "dev-novel")
 
 def table(entries):
     head = ("| run | model | contract | n | record_core (95% CI) | record_all | reward | amount | merchant | "
-            "category | tags | false approvals | s/case | tools/case |")
+            "category | tags | false approvals | tools/case |")
     lines = [head, "|" + "---|" * (head.count("|") - 1)]
     for name, summary in entries:
         o, p, m = summary["overall"], summary["process"], summary["meta"]
@@ -35,7 +36,7 @@ def table(entries):
         lines.append(f"| {name} | {model} | `{m['contract']}` | {o['n']} | {o['record_core']:.3f} ({lo:.2f}–{hi:.2f}) "
                      f"| {o['record_all']:.3f} | {o['reward']:.3f} | {o['amount']:.2f} | {o['merchant']:.2f} "
                      f"| {o['category']:.2f} | {o['tags']:.2f} | {o['false_approval']:.3f} "
-                     f"| {p.get('seconds', 0):.1f} | {p.get('tool_calls', 0):.2f} |")
+                     f"| {p.get('tool_calls', 0):.2f} |")
     return "\n".join(lines)
 
 

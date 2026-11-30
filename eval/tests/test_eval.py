@@ -112,6 +112,12 @@ class ScoreTests(unittest.TestCase):
         spelling = next(a for a in case["gold"]["merchantAccepted"] if a != case["gold"]["merchant"])
         self.assertEqual(self.scores(case, merchant=spelling)["merchant"], 1.0)
 
+    def test_a_receipt_without_a_merchant_wants_none(self):
+        case = self.spending()
+        case = {**case, "gold": {**case["gold"], "merchant": "", "merchantAccepted": []}}
+        self.assertEqual(self.scores(case, merchant="")["merchant"], 1.0)
+        self.assertEqual(self.scores(case, merchant="Warung Makan")["merchant"], 0.0)
+
     def test_forcing_a_category_on_a_proposal_case_is_wrong(self):
         case = self.spending(lambda c: not c["gold"]["categoryAccepted"])
         user = self.users[case["user"]]

@@ -6,7 +6,7 @@ install step. Run everything from the repository root.
 
 The trained model is on Hugging Face as
 [kurexi/cost-0.8b-q8](https://huggingface.co/kurexi/cost-0.8b-q8), a single
-0.81 GB GGUF (`qwen3.5-0.8b-grpo-r2-q8_0.gguf`). llama-server can fetch and
+0.81 GB GGUF (`qwen3.5-0.8b-grpo-r3-q8_0.gguf`). llama-server can fetch and
 serve it in one step; `--jinja` is needed for tool calls:
 
 ```bash

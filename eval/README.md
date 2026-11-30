@@ -18,14 +18,21 @@ charts.py       the README's charts (charts/*.svg, light and dark) from the grad
 BENCHMARK.md    how the small model does: every graded dev and dev-novel run, without how it was served
 backends.py     oracle (answers the gold, must grade perfect) and silent (the floor)
 probe_formats.py asks a server which answer schemas it accepts, in seconds, before a run
-baseline_t4.ipynb the ~1B baseline (Qwen3.5-0.8B, fp16, vLLM) on a Colab T4, set up like the teacher's run
-baseline_gguf_t4.ipynb a 0.8B as a GGUF (base or tuned, Q4_K_M to Q8_0) through llama-server on a Colab T4: the shippable-size scores
+baseline.ipynb  the ~1B baseline (Qwen3.5-0.8B, fp16, vLLM), set up like the teacher's run
+baseline_gguf.ipynb a 0.8B as a GGUF (base or tuned, Q4_K_M to Q8_0) through llama-server: the shippable-size scores
 sft_data.py     SFT pairs from a teacher's sessions on train suites: every request rebuilt as the agent sent it
 train_sft.py    LoRA SFT on those pairs, the loss on completions only
 merge_lora.py   merges a train_sft.py adapter into a copy of the base checkpoint, in the layout llama.cpp converts
-sft_a100.ipynb  one round of distillation on Colab: teacher on train (A100, first round only), pairs, SFT, merge, optional bf16 score
+sft.ipynb       one round of distillation: the teacher on every train suite, generated and real, pairs, SFT, merge, bf16 scores
 train_grpo.py   GRPO from an SFT adapter: whole sessions of the real loop, sampled in-process and graded with the reward
-grpo.ipynb      GRPO on Colab (A100 or L4): train-rl suite, train_grpo.py, pick a kept step on val-rl, merge, bf16 score
+grpo.ipynb      GRPO: train-rl-mix suite, train_grpo.py, pick a kept step on val-mix, merge, bf16 scores on every dev suite
+real_receipts.py turns a receipt dataset (OCR text or images, with labelled merchant, total and date) into a train suite and an eval suite
+cord_receipts.py turns CORD (Indonesian receipts, CC-BY-4.0, no merchant or date labelled) into train-cord and dev-cord
+nonspending.py  writes train-nonspend: messages that aren't spending, drawn anew so none repeats a frozen suite
+mix_suites.py   draws a suite from several (train-rl-mix for GRPO, val-mix to pick its checkpoint)
+ocr_macos.py    reads receipt photos into text with macOS's own OCR, as the app does, for real_receipts.py --text-dir
+real_receipts_eval.ipynb the baseline on real receipts, before any training on them: convert, score the GGUF shipped then (GRPO round 2), the untuned 0.8B and the teacher on dev-receipts, audit the gold
+audit.py        the cases a run gets wrong, field by field, beside other runs' answers and the gold: where every run misses, suspect the gold
 suites/         dev (280 cases), dev-novel (280, invented merchants and items), dev-varied (280, varied tills) and holdout (140), committed and frozen
 novel_names.py  invents merchants and item names per simulated user, from two disjoint halves (train, eval)
 runs/           one folder per run: meta, results, transcripts, grade (in the records folder)
@@ -34,11 +41,39 @@ runs/           one folder per run: meta, results, transcripts, grade (in the re
 **Where runs are kept.** `run.py`, `grade.py`, `compare.py`, `board.py` and
 `sft_data.py` read and write `runs/<name>/`, and `board.py --write` the
 `RESULTS.md` leaderboard, in the records folder: `$SPENDING_EVAL_RECORDS`
-when it is set, otherwise this folder (where both are git-ignored). The runs
-behind `BENCHMARK.md`, with their training logs and notes, are in the
-repository's `eval-records/`; point `SPENDING_EVAL_RECORDS` there to grade,
-compare or extend them, or at a folder of your own for your own runs.
-`board.py --write` starts a `RESULTS.md` there if there is none.
+when it is set, otherwise this folder (where both are git-ignored). The
+repository's `eval-records/` holds the metadata of the runs behind
+`BENCHMARK.md`; point `SPENDING_EVAL_RECORDS` there, or at a folder of your
+own. `board.py --write` starts a `RESULTS.md` there if there is none, and
+`board.py --publish` and `charts.py` draw `BENCHMARK.md`, the README's
+tables and the charts from the graded runs in it.
+
+## What is published
+
+- **In this repository:** the code, the frozen evaluation suites
+  (`suites/dev`, `dev-novel`, `dev-varied`, `holdout`, and `dev-cord`
+  from CORD, under its CC-BY-4.0 licence), the scores
+  (`BENCHMARK.md`, the README's tables and the charts), and in
+  `eval-records/` the metadata of the benchmark's runs: each run's
+  `meta.json` (suite and contract fingerprints, agent code, run settings)
+  and `server.json` (the weights' hash, the llama.cpp release and the
+  server's flags). With them the benchmark can be repeated as it was
+  made.
+- **On Hugging Face:** the shipped models, as GGUF files
+  ([kurexi/cost-0.8b-q8](https://huggingface.co/kurexi/cost-0.8b-q8),
+  [kurexi/cost-0.8b-q4_k_m](https://huggingface.co/kurexi/cost-0.8b-q4_k_m)),
+  and the LoRA adapter they are merged from, to train further from with
+  `--init-adapter`
+  ([kurexi/cost-0.8b-lora](https://huggingface.co/kurexi/cost-0.8b-lora)).
+- **Not published:** what the runs generate (each run's sessions, grades
+  and transcripts, and `RESULTS.md`), the records of the training steps
+  (SFT and GRPO), the training pairs, the merged checkpoints and every adapter but the shipped one, and everything made from the
+  real receipts. The receipt suites hold the receipts' text and the
+  runs on them quote it, and the dataset's licence decides what may be
+  republished, so the real-receipt scores are given as totals only. The
+  generated train suites (`train`, `train-2`, `train-rl`, `val-rl`) aren't
+  committed either: they are rebuilt from their seeds and checked against
+  their fingerprints, so they are the same suites every time.
 
 ## The suites
 
@@ -149,6 +184,26 @@ RL split the same way (`--name train-rl-2 --per-locale 100 --users-per-locale 10
 --seed 6 --novel-share 0.5 --variety 0.6`: 700 cases, 205 varied, fingerprint
 `b86de03ecc846bca`).
 
+### Messages that aren't spending
+
+`make_suite.py` draws its non-spending cases from a few fixed messages per
+language, and the frozen suites use the same ones. So nearly every
+non-spending case of a generated train suite repeats a frozen suite word for
+word, and `sft_data.py` leaves it out of the pairs (`frozen_content` in its
+stats). `nonspending.py` writes a train suite of only these messages, from
+templates whose codes, amounts, names, shops, couriers and times are drawn
+anew: passcodes, refunds, money received, salary, deliveries, reminders,
+declined and cancelled payments, released holds, promotions, balances, price
+drops and travel. The shops are each user's own, so a refund or a declined
+payment names a merchant the ledger knows. A message that repeats a frozen
+suite is drawn again.
+
+```bash
+python3 nonspending.py --name train-nonspend --seed 71 --users-per-locale 12 --per-user 8 --novel-share 0.5
+```
+
+That is 672 cases for 84 users, fingerprint `95e8f83b820df9f6`, git-ignored.
+
 ## Running a baseline
 
 Start the model server first, for example llama-server with Bonsai 27B on
@@ -237,7 +292,7 @@ small differences with that in mind.
 ## Comparing a student with its baseline
 
 ```bash
-python3 compare.py bonsai-27b qwen-0.8b-sft-r1 qwen-0.8b-grpo-r2
+python3 compare.py qwen3.5-0.8b-q8_0 qwen3.5-0.8b-grpo-r3-q8_0
 ```
 
 The first run is the baseline. Each later run gets a change per metric, with
@@ -255,26 +310,35 @@ only on cases from a train suite, never from `dev` or `holdout`.
 
 The student is Qwen3.5-0.8B and it has to ship at 1 GB or less. The order
 is SFT on the teacher's sessions, then GRPO, then quantization, and each
-step is scored as a GGUF through `llama-server` on the T4, like the
-baselines. `sft_a100.ipynb` runs one SFT round from start to finish. The
-teacher's steps run once, on an A100; a later round finds their output on
-Drive, skips them, and runs on an L4:
+step is scored as a GGUF through `llama-server`, like the baselines.
+`sft.ipynb` runs one SFT round from start to finish, and reuses a teacher
+run that is already finished:
 
 1. the teacher (`Qwen/Qwen3.8-27B-FP8` on vLLM, its `dev` settings) on one
    or more train suites (see *The suites*), for example `train` as
    `runs/teacher-train` and `train-2` (`make_suite.py --name train-2
    --per-locale 600 --users-per-locale 60 --seed 4 --novel-share 0.5`:
    4,200 cases, 420 users, fingerprint `9c208ad58ed4d37a`, git-ignored) as
-   `runs/teacher-train-2`, and on `dev-novel` for its row there;
-2. `sft_data.py teacher-train teacher-train-2` → one pairs file from every
-   run named (with `--doubt-confidence` for the wrong drafts);
+   `runs/teacher-train-2`, and the real receipts' `train-receipts` (see
+   *Real receipts*) as `runs/teacher-train-receipts`, and CORD's
+   `train-cord` (see *CORD*) as `runs/teacher-train-cord`, and
+   `train-nonspend` (see *Messages that aren't spending*) as
+   `runs/teacher-train-nonspend`; then on
+   `dev-novel`, `dev-receipts` and `dev-cord` for its rows there;
+2. `sft_data.py teacher-train teacher-train-2 teacher-train-receipts teacher-train-cord teacher-train-nonspend` → one
+   pairs file from every run named (with `--doubt-confidence` for the wrong
+   drafts). It stops if a run's `transcripts.jsonl` is missing;
 3. `train_sft.py` → a LoRA adapter (`LOSS` in the
    notebook: per token);
 4. `merge_lora.py` → a merged Hugging Face folder, which
-   `baseline_gguf_t4.ipynb` (`SOURCE`, `NAME`) converts and scores on `dev`
-   and `dev-novel` as `<NAME>-q8_0`, `<NAME>-q8_0-dev-novel`,
-   `<NAME>-q4_k_m`, `<NAME>-q4_k_m-dev-novel`. The untuned 0.8B needs its
-   `dev-novel` rows too: the same notebook with `SUITES = ["dev-novel"]`.
+   `baseline_gguf.ipynb` (`SOURCE`, `NAME`) converts and scores on `dev`,
+   `dev-novel`, `dev-receipts` and `dev-cord` as `<NAME>-q8_0`,
+   `<NAME>-q8_0-dev-novel` and so on, then `<NAME>-q4_k_m` the same way.
+   Its last cell publishes the GGUF to Hugging Face, in place of the file
+   there, and with `Q8_0` the LoRA adapter too, once it has checked that
+   the adapter on Qwen's current base gives the same merged model. The
+   untuned 0.8B needs its `dev-novel` rows too: the same notebook with
+   `SUITES = ["dev-novel"]`.
 
 **What a pair is.** Every model call in a kept session gives one
 (prompt, completion) pair, which is the format `train_sft.py` reads. The
@@ -312,11 +376,11 @@ checkpoint (`Qwen3_5ForConditionalGeneration`,
 weight it adapts and copies everything else unchanged. Its test checks the
 result against `peft`'s own merge on a tiny Qwen3.5.
 
-Of a teacher run, keep `meta.json`, `results.jsonl` and `grade.json` with
-your records. Its transcripts, the training material, are tens of
-megabytes; keep them on Drive, out of git, and the pairs too. The notebooks
-put each round's pair counts, adapter config, training arguments
-(`train_args.json`), train log and merge report in `sft/<round>/`.
+Training is a step towards the model, not part of the benchmark, so none
+of it is committed: not the teacher's runs on the train suites (their
+transcripts, the training material, are tens of megabytes), the pairs, or
+the pair counts, adapter config, training arguments (`train_args.json`),
+train log and merge report the notebooks keep in `sft/<round>/`.
 
 **Why the loss is averaged per token.** Averaged per sequence, a stop at
 the end of the tool phase is a single `<|im_end|>`, so it puts its
@@ -338,12 +402,142 @@ confidence number weighs the same in a right answer and a doubt pair, so
 the student is taught the confidence in proportion to how often drafts like
 this one were right.
 
+## Real receipts
+
+The generated suites can only hold layouts someone thought to generate.
+`real_receipts.py` turns a real receipt dataset into suites the same
+harness runs:
+
+```bash
+python3 real_receipts.py --source ~/data/receipts --dataset <owner>/<name> --train-name train-receipts --eval-name dev-receipts
+```
+
+It reads SROIE-style OCR box files with `key` labels, CORD-style JSON, CSV,
+Pascal VOC XML and COCO JSON. Where there are only images and boxes,
+`--ocr` reads them with tesseract. Each receipt with a merchant, a total
+and a date becomes one till case:
+- The gold is the dataset's labels.
+- The currency comes from the receipt's markers (`RM`, `€`, `$`, ...), or
+  from `--currency` where it prints none.
+- The time is the one printed time, if there is one.
+- The user around the case has the receipt's currency and a ledger built
+  from other receipts in the same split.
+- In `--known-share` of the cases (0.7) the user has filed the merchant
+  before, which decides the category. The other cases need the category
+  read from the receipt, so they are kept only where keyword rules on the
+  merchant's name or text are sure of it.
+- A receipt is dropped, and counted, when its date can't be read, it prints
+  several different times, or its text repeats another receipt's. A
+  labelled total that isn't printed legibly is kept, and the case is marked
+  `total_not_in_text`.
+- The split is by shop, so no shop is in both suites: a model that learned
+  a shop's layout and usual total in training gains nothing from it in the
+  eval suite. Receipts of one shop are grouped across legal names, trading
+  names, branches and misspellings. Shops are taken in an order hashed from
+  `--seed` into the eval suite until it holds `--eval-share` (0.15) of the
+  receipts. A shop with more than a quarter of that share stays in train,
+  so no one shop dominates the eval suite. Each train receipt goes to
+  `--train-copies` users (2).
+
+The train suite's name must start with `train` and the eval suite's must
+not, so only the train suite can be trained on. Both are git-ignored,
+because the dataset's licence decides what may be published.
+
+**Evaluate before training.** `real_receipts_eval.ipynb` converts the
+dataset and scores these on `dev-receipts`:
+- the file shipped then (GRPO round 2, `kurexi/cost-0.8b-q8`, checked by SHA-256) and the
+  4-bit one, through llama-server as in `baseline_gguf.ipynb`. The
+  shipped file is also rerun on `dev` and compared with its earlier `dev`
+  run, so a change of server can't pass for a change in the model;
+- the untuned 0.8B at fp16, the floor;
+- the teacher, the ceiling.
+
+Then `audit.py` shows where they go wrong:
+
+```bash
+python3 audit.py qwen3.8-27b-fp8-v5-dev-receipts qwen3.5-0.8b-grpo-r2-q8_0-dev-receipts --limit 25
+```
+
+It counts, field by field, the cases each run gets wrong and the cases
+every run gets wrong. Then it shows the first run's misses beside every
+run's answer and the gold. Where every model misses the same field, the
+gold is the first suspect: a currency that is never printed, swapped day
+and month, or a category the keyword rules got wrong. A suite whose gold is
+wrong is rebuilt before anything is trained on it.
+
+`sft.ipynb` then trains on `train-receipts` beside the generated train
+suites (see *Distilling the teacher*) and scores the result on `dev`,
+`dev-novel` and `dev-receipts` against these baseline rows.
+
+### CORD
+
+[CORD](https://github.com/clovaai/cord) (Park et al., 2019, CC-BY-4.0) is
+1,000 Indonesian receipts, mostly from restaurants and cafés. It labels
+every amount on a receipt apart: the total, the subtotal, tax, service
+charge, the cash handed over and the change. Picking the total among them
+is where the 0.8B falls furthest behind its teacher on real receipts, so
+CORD trains and tests exactly that. Its store details were removed for
+privacy, and no date or time is labelled.
+
+```bash
+python3 cord_receipts.py --source ~/data/cord-v2
+```
+
+`--source` is a download of
+[naver-clova-ix/cord-v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2)
+(its `data/*.parquet`), or CORD's own release with its `json/` folders.
+The text is CORD's labelled words, set out line by line from their boxes.
+Each receipt is one case for a user whose currency is IDR, with no past
+records:
+- The gold total is the labelled `total_price`, read as rupiah (`59.000`
+  is 59,000). Where none is labelled, it is the printed `total_etc`, cash
+  less change, or the one card payment; otherwise the receipt is dropped.
+- The merchant, the date and the time are empty, as the agent's
+  instructions ask when the content doesn't show them. A merchant or date
+  in the answer is wrong.
+- The category is graded only for a meal: at least half the items name
+  food or drink, and none looks like retail stock (a weight or volume,
+  medicine, toiletries, fuel, tickets). Then Dining or Coffee is right.
+  For the others (`category_not_graded`) any category is.
+- Traits mark what makes the total hard: `tax_or_service_added`,
+  `cash_and_change_printed`, `paid_by_card_or_wallet`.
+
+CORD's own split decides the suites: `train-cord` (738 cases) is its
+train split, and `dev-cord` (194 cases, fingerprint `6cf26bd984e258b7`)
+its validation and test splits. A train receipt whose text repeats an
+evaluation receipt is dropped. `dev-cord` is committed and frozen, and
+`sft_data.py` refuses it; `train-cord` is rebuilt the same every time.
+Its text is cleaner than the app's OCR, without the header and footer
+lines CORD doesn't label, so a score on it says how well the total is
+picked, not how well a whole photo is read.
+
 ## GRPO
 
-`grpo.ipynb` continues an SFT adapter with `train_grpo.py` on `train-rl`
-(`make_suite.py --name train-rl --per-locale 100 --users-per-locale 10
---seed 2 --novel-share 0.5`, 700 cases, fingerprint `3b7e550726f6949b`,
-git-ignored). Each step runs 8 cases × 8 sampled sessions and grades each
+`grpo.ipynb` continues an SFT adapter with `train_grpo.py` on
+`train-rl-mix`, so the student practises every kind of case it was
+distilled on and doesn't drift from what GRPO wouldn't show it.
+`mix_suites.py` draws its 640 cases (fingerprint `af563046ec2fdbb0`,
+git-ignored) from:
+
+- 360 of `train-rl` (`make_suite.py --name train-rl --per-locale 100
+  --users-per-locale 10 --seed 2 --novel-share 0.5`, 700 cases, fingerprint
+  `3b7e550726f6949b`), without the 53 whose content a frozen suite repeats;
+- 120 of `train-receipts` and 80 of `train-cord`;
+- 80 new non-spending messages (`nonspending.py --name train-rl-nonspend
+  --seed 72 --users-per-locale 4 --per-user 3`, fingerprint
+  `4a1832a2d5d75fd3`).
+
+```bash
+python3 mix_suites.py --name train-rl-mix --seed 81 --part train-rl:360 --part train-receipts:120 --part train-cord:80 --part train-rl-nonspend:80
+python3 mix_suites.py --name val-mix --seed 82 --part val-rl:all --part val-nonspend:40 --part train-receipts:60 --part train-cord:40 --exclude train-rl --exclude train-rl-mix
+```
+
+The checkpoint is picked on `val-mix` (382 cases, fingerprint
+`f555f06d8c360ff7`): `val-rl` (`--seed 3 --per-locale 40
+--users-per-locale 10 --novel-share 0.5`) without what a frozen suite or
+`train-rl` repeats, 40 of `val-nonspend` (`nonspending.py --seed 73
+--users-per-locale 4 --per-user 3`), and receipts that aren't in
+`train-rl-mix`. Each step runs 8 cases × 8 sampled sessions and grades each
 session with `grade.reward`. The student is moved towards the sessions that
 beat their group's mean, with one update per batch of sessions.
 

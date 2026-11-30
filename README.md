@@ -14,6 +14,9 @@ method, category and tags, with how confident it is.
   `Q8_0`, 0.81 GB, the one the app ships.
 - [kurexi/cost-0.8b-q4_k_m](https://huggingface.co/kurexi/cost-0.8b-q4_k_m):
   `Q4_K_M`, 0.53 GB, smaller, a little weaker on names it has never seen.
+- [kurexi/cost-0.8b-lora](https://huggingface.co/kurexi/cost-0.8b-lora):
+  the LoRA adapter for Qwen3.5-0.8B that both are made from, to train
+  further from.
 
 How to run them: [USAGE.md](USAGE.md).
 
@@ -40,19 +43,18 @@ anything new comes back as a proposal for you to accept.
 A 27B model reads these well, but it can't ship with an app. So the 27B is
 the teacher: Qwen3.5-0.8B is trained on its sessions, then with
 reinforcement learning on the agent's own reward, and quantized to a GGUF
-under 1 GB. The app ships it at 8 bits (`Q8_0`, 0.81 GB); the 4-bit file
-(`Q4_K_M`, 0.53 GB) is shown beside it. The shipped model is published on
+under 1 GB. The app ships it at 8 bits (`Q8_0`, 0.81 GB), published on
 Hugging Face as [kurexi/cost-0.8b-q8](https://huggingface.co/kurexi/cost-0.8b-q8)
-(`qwen3.5-0.8b-grpo-r2-q8_0.gguf`, the "0.8B trained, shipped" row below),
-and the 4-bit one as [kurexi/cost-0.8b-q4_k_m](https://huggingface.co/kurexi/cost-0.8b-q4_k_m)
-(the "0.8B trained, 4-bit" row).
+(`qwen3.5-0.8b-grpo-r3-q8_0.gguf`, the "0.8B trained, shipped" row below);
+the 4-bit file (`Q4_K_M`, 0.53 GB) is
+[kurexi/cost-0.8b-q4_k_m](https://huggingface.co/kurexi/cost-0.8b-q4_k_m).
 
 All of them run the same agent on the same 280 cases (`dev`: receipts,
 emails, bank and wallet notifications, notes and non-spending messages in
 seven languages). `dev-novel` is the same mix with the merchants and item
 names invented, so a score there can't come from having seen the shop
-before. That is where the 4-bit file falls behind, and why the 8-bit one
-ships.
+before. The trained 0.8B scores about the same on both, and as well as
+its teacher on `dev-novel`.
 
 - **Records right**: whether it is spending, the amount, the currency, the
   merchant and the category are all right.
@@ -67,17 +69,16 @@ ships.
 ```mermaid
 xychart-beta
     title "Records right on dev (record_core)"
-    x-axis ["27B teacher", "0.8B as released", "0.8B trained, shipped", "0.8B trained, 4-bit"]
+    x-axis ["27B teacher", "0.8B as released", "0.8B trained, shipped"]
     y-axis "share of 280 cases" 0 --> 1
-    bar [0.887, 0.226, 0.803, 0.807]
+    bar [0.887, 0.226, 0.858]
 ```
 
 | | weights | records right on `dev` | on `dev-novel` (names never seen) | wrong records it would file unreviewed | tool calls a case (wasted) | ran out of tool budget |
 |---|---|---|---|---|---|---|
-| 27B teacher | Qwen3.8-27B, FP8 | 89% (85%–92%) | not run | 18% | 2.2 (0.1) | 1% of cases |
+| 27B teacher | Qwen3.8-27B, FP8 | 89% (85%–92%) | 81% | 18% | 2.2 (0.1) | 1% of cases |
 | 0.8B as released | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 23% (18%–28%) | not run | 80% | 4.9 (2.5) | 38% of cases |
-| 0.8B trained, shipped | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 80% (76%–85%) | 79% | 11% | 1.6 (0.2) | 6% of cases |
-| 0.8B trained, 4-bit | Qwen3.5-0.8B, Q4_K_M, 0.53 GB GGUF | 81% (76%–85%) | 76% | 13% | 1.7 (0.2) | 5% of cases |
+| 0.8B trained, shipped | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 86% (81%–90%) | 81% | 15% | 1.7 (0.1) | 5% of cases |
 <!-- board:end -->
 
 <picture>
@@ -90,7 +91,55 @@ xychart-beta
   <img alt="Records right on dev by language, for the 27B teacher, the 0.8B as released and the shipped 0.8B" src="eval/charts/languages-light.svg">
 </picture>
 
-Every run, at every size, is in [eval/BENCHMARK.md](eval/BENCHMARK.md).
+The full scores are in [eval/BENCHMARK.md](eval/BENCHMARK.md).
+
+## On real receipts
+
+`dev` is generated. `dev-receipts` is 128 real till receipts, nearly all
+Malaysian, from the dataset
+[dhiaznaidi/receiptdatasetssd300v2](https://www.kaggle.com/datasets/dhiaznaidi/receiptdatasetssd300v2).
+They come from 72 shops, and no receipt from those shops is used in
+training. The photos were read with macOS's own OCR, so the agent gets
+what the app's OCR hands it: one line per piece of text, with labels and
+amounts often on different lines. The right answers come from the
+dataset's labels. The merchant also counts as right under the trading name
+its receipt prints, when that differs from the legal company name in the
+label.
+
+| | weights | records right on `dev-receipts` | amount right | wrong records it would file unreviewed | tool calls a case (wasted) | ran out of tool budget |
+|---|---|---|---|---|---|---|
+| 27B teacher | Qwen3.8-27B, FP8 | 80% (73%–87%) | 95% | 27% | 3.1 (0.1) | 2% of cases |
+| 0.8B as released | Qwen3.5-0.8B, FP16 | 26% (18%–34%) | 59% | 71% | 3.4 (1.4) | 15% of cases |
+| 0.8B trained, shipped | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 80% (73%–87%) | 91% | 20% | 3.2 (0.1) | 2% of cases |
+
+The shipped 0.8B gets as many of these records right as the teacher. It
+is a little behind on the amount (91% against 95%). Its 11 wrong amounts
+fall into the usual traps: the amount before tax or service charge (3),
+the cash handed over (3), the total before cash rounding (2), one line or
+a subtotal (1), and two others. It also files more of its wrong records
+without asking than on `dev` (20%).
+[eval/real_receipts_eval.ipynb](eval/real_receipts_eval.ipynb) scores the
+untuned model and the teacher, and [eval/sft.ipynb](eval/sft.ipynb) trains
+on the other receipts of the dataset, beside the generated train suites.
+
+`dev-cord` is 194 more real receipts, from Indonesian shops and
+restaurants in [CORD](https://huggingface.co/datasets/naver-clova-ix/cord-v2)
+(CC-BY-4.0), mostly restaurants and cafés. Each labels every amount
+apart (total, subtotal, tax, service charge, cash handed over, change), so
+it tests picking the total among them. The text is the dataset's own
+labelled words, cleaner than the app's OCR. The shop's name and the date
+were removed for privacy, so the right merchant and date are empty, as the
+agent's instructions ask when the content doesn't show them.
+
+| | weights | records right on `dev-cord` | amount right | wrong records it would file unreviewed | tool calls a case (wasted) | ran out of tool budget |
+|---|---|---|---|---|---|---|
+| 27B teacher | Qwen3.8-27B, FP8 | 44% (38%–52%) | 98% | 51% | 2.3 (0.1) | 2% of cases |
+| 0.8B as released | Qwen3.5-0.8B, FP16 | 1% (0%–3%) | 65% | 75% | 5.2 (2.6) | 53% of cases |
+| 0.8B trained, shipped | Qwen3.5-0.8B, Q8_0, 0.81 GB GGUF | 89% (85%–93%) | 98% | 4% | 1.8 (0.0) | 0% of cases |
+
+The teacher finds the total as often, but half the time it names a
+merchant the receipt doesn't show; the trained 0.8B, which trained on
+CORD's other receipts, leaves it empty.
 
 ## Six tools, a small budget
 
@@ -120,7 +169,9 @@ this agent: these six tools, this budget, these prompts and this answer
 schema.
 
 - **Distillation.** The teacher runs the agent over generated users, each
-  with a ledger of past records, tags and memory. Every request the agent
+  with a ledger of past records, tags and memory, and over real receipts
+  (the training splits of both receipt datasets above, never their test
+  receipts) and messages that aren't spending. Every request the agent
   sent in a session the teacher got right is rebuilt by replaying the
   session through the same loop (the tool answers, refusals and compaction
   as the agent produced them) and rendered with the student's chat
@@ -128,7 +179,7 @@ schema.
   next step from what the harness really shows it, including when to stop
   calling tools.
 - **Reinforcement learning.** The student then plays whole sessions of the
-  real loop: a fresh ledger, the real tools, the budget, compaction, and
+  real loop, on a shuffled mix of every kind of case: a fresh ledger, the real tools, the budget, compaction, and
   the answer sampled under the same JSON grammar the server enforces. Each
   session is graded by the evaluation's own grader. Every wasted call costs
   reward, and so does a wrong record confident enough to be filed without
@@ -138,10 +189,13 @@ The last two columns of the benchmark show the result: before training,
 the 0.8B wastes calls and often spends its whole budget; after it, it
 calls fewer tools than its teacher and rarely wastes one.
 
-Step by step, distillation is what makes the 0.8B get records right, and
-reinforcement learning is what makes it careful: it halves the wrong
-records it would file without asking, and cuts the wasted calls. Turning
-it into an 8-bit GGUF costs next to nothing.
+Step by step, distillation is what makes the 0.8B get records right
+(20% to 83% on `dev`). Reinforcement learning adds a little more (85%) and
+cuts its tool calls by a third, but it also leaves it more confident when
+it is wrong: it would file 16% of records wrong without asking, against
+12% after distillation alone. Turning it into an 8-bit GGUF costs nothing
+measurable: the shipped file scores within the margin of error of it on
+every suite (86% against 85% on `dev`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="eval/charts/path-dark.svg">
@@ -177,8 +231,54 @@ The model talks to any OpenAI-compatible server (llama-server, Ollama, LM
 Studio, vLLM). Long sessions are compacted as they go, so a small context
 window is enough.
 
+## Acknowledgements
+
+This builds on other people's work.
+
+**Models.** The student,
+[Qwen3.5-0.8B](https://huggingface.co/Qwen/Qwen3.5-0.8B), is the base of
+every published file, and the teacher is
+[Qwen3.8-27B](https://huggingface.co/Qwen/Qwen3.8-27B-FP8). Both are by the
+Qwen team.
+
+**Data.**
+- [CORD](https://github.com/clovaai/cord): S. Park, S. Shin, B. Lee,
+  J. Lee, J. Surh, M. Seo and H. Lee, "CORD: A Consolidated Receipt Dataset
+  for Post-OCR Parsing", Document Intelligence Workshop at NeurIPS 2019.
+  It is used under CC-BY-4.0, through
+  [naver-clova-ix/cord-v2](https://huggingface.co/datasets/naver-clova-ix/cord-v2).
+  `train-cord` and `dev-cord` are made from it, and `dev-cord` is published
+  here under the same licence.
+- [dhiaznaidi/receiptdatasetssd300v2](https://www.kaggle.com/datasets/dhiaznaidi/receiptdatasetssd300v2)
+  on Kaggle gives the real receipts of `train-receipts` and `dev-receipts`.
+  They aren't redistributed here.
+
+**Methods.**
+- LoRA: E. J. Hu et al., "LoRA: Low-Rank Adaptation of Large Language
+  Models", 2021, [arXiv:2106.09685](https://arxiv.org/abs/2106.09685).
+- GRPO: Z. Shao et al., "DeepSeekMath: Pushing the Limits of Mathematical
+  Reasoning in Open Language Models", 2024,
+  [arXiv:2402.03300](https://arxiv.org/abs/2402.03300).
+
+**Software.**
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) converts, quantizes
+  and serves the GGUF files.
+- [vLLM](https://github.com/vllm-project/vllm) serves the teacher and the
+  unquantized student.
+- Training uses [PyTorch](https://pytorch.org),
+  [Transformers](https://github.com/huggingface/transformers),
+  [PEFT](https://github.com/huggingface/peft) and
+  [safetensors](https://github.com/huggingface/safetensors), with
+  [flash-linear-attention](https://github.com/fla-org/flash-linear-attention)
+  for Qwen3.5's DeltaNet layers.
+- [XGrammar](https://github.com/mlc-ai/xgrammar) keeps sampled answers
+  within the JSON schema.
+- Apple's Vision framework, through
+  [PyObjC](https://github.com/ronaldoussoren/pyobjc), reads the receipt
+  photos.
+
 ## More
 
 - [USAGE.md](USAGE.md): running the agent on your own ledger.
-- [eval/README.md](eval/README.md): the evaluation suites, the grader, and
-  how the 0.8B was distilled and trained.
+- [eval/README.md](eval/README.md): the evaluation suites, the grader, how
+  the 0.8B was distilled and trained, and what is published.

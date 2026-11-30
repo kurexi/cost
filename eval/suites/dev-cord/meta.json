@@ -1,0 +1,59 @@
+{
+ "name": "dev-cord",
+ "version": 1,
+ "contentCharacterLimit": 4000,
+ "cases": 194,
+ "users": 25,
+ "fingerprint": "6cf26bd984e258b7",
+ "contentLength": {
+  "median": 118,
+  "p90": 203,
+  "max": 394
+ },
+ "styles": {
+  "till": 194
+ },
+ "traits": {
+  "cord": 194,
+  "no_date_printed": 194,
+  "no_merchant_printed": 194,
+  "real_receipt": 194,
+  "cash_and_change_printed": 137,
+  "tax_or_service_added": 90,
+  "category_not_graded": 59,
+  "paid_by_card_or_wallet": 35
+ },
+ "currencies": {
+  "IDR": 194
+ },
+ "memory": {
+  "empty": 25
+ },
+ "seed": 61,
+ "dataset": "naver-clova-ix/cord-v2",
+ "licence": "CC-BY-4.0",
+ "attribution": "CORD: A Consolidated Receipt Dataset for Post-OCR Parsing, Park et al., 2019, https://github.com/clovaai/cord",
+ "defaultCurrency": "IDR",
+ "language": "en",
+ "casesPerUser": 8,
+ "conversion": {
+  "read:test": 100,
+  "category_not_graded": 318,
+  "total_from:cash_less_change": 4,
+  "total_from:total_etc": 2,
+  "total_from:card": 2,
+  "dropped:unreadable_total": 15,
+  "read:validation": 100,
+  "dropped:duplicate": 51,
+  "read:train": 800,
+  "total_from:cash_equal_to_subtotal": 4,
+  "total_not_in_text": 4,
+  "dropped:no_total": 2
+ },
+ "receipts": 194,
+ "cordSplits": [
+  "dev",
+  "test",
+  "validation"
+ ]
+}
