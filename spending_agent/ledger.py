@@ -150,6 +150,30 @@ class Ledger:
             record.created_at = now_stamp()
         _append(self.path("records.csv"), RECORD_FIELDS, record.to_row())
 
+    def replace_record(self, record_id, record=None):
+        if record is not None and not record.created_at:
+            record.created_at = now_stamp()
+        rows = _read(self.path("records.csv"), RECORD_FIELDS)
+        found = any(row["id"] == record_id for row in rows)
+        kept = [record.to_row() if row["id"] == record_id else row for row in rows
+                if row["id"] != record_id or record is not None]
+        with open(self.path("records.csv"), "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=RECORD_FIELDS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(kept)
+        return found
+
+    def add_category(self, title):
+        clean = title.strip()
+        if clean and clean.casefold() not in {c.casefold() for c in self.category_titles()}:
+            _append(self.path("categories.csv"), CATEGORY_FIELDS, {"title": clean})
+
+    def add_tag(self, name, note=""):
+        clean = name.strip()
+        listed = {row["name"].strip().casefold() for row in _read(self.path("tags.csv"), TAG_FIELDS)}
+        if clean and clean.casefold() not in listed:
+            _append(self.path("tags.csv"), TAG_FIELDS, {"name": clean, "note": note})
+
     def add_to_review(self, row):
         _append(self.path("review.csv"), REVIEW_FIELDS, {"created_at": now_stamp(), **row})
 

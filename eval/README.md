@@ -33,7 +33,13 @@ mix_suites.py   draws a suite from several (train-rl-mix for GRPO, val-mix to pi
 ocr_macos.py    reads receipt photos into text with macOS's own OCR, as the app does, for real_receipts.py --text-dir
 real_receipts_eval.ipynb the baseline on real receipts, before any training on them: convert, score the GGUF shipped then (GRPO round 2), the untuned 0.8B and the teacher on dev-receipts, audit the gold
 audit.py        the cases a run gets wrong, field by field, beside other runs' answers and the gold: where every run misses, suspect the gold
-suites/         dev (280 cases), dev-novel (280, invented merchants and items), dev-varied (280, varied tills) and holdout (140), committed and frozen
+lives.py        generates lives: blank-start users with hidden habits and the stream of events they share, in order
+bills.py        the monthly bills in those lives, in 7 locales: providers, prices and notices, some without the provider's name
+reviewer.py     the oracle user: reviews each session, files, corrects or discards, accepts or rejects proposals
+life_run.py     runs the agent through whole lives, the ledger and memory carried from session to session
+life_grade.py   grades a run of lives by stage of life, with intervals bootstrapped by user
+life_show.py    prints a life: the user's habits, then every event, for reading a suite by hand
+suites/         dev (280 cases), dev-novel (280, invented merchants and items), dev-varied (280, varied tills), holdout (140) and agentic-life (45 lives), committed and frozen
 novel_names.py  invents merchants and item names per simulated user, from two disjoint halves (train, eval)
 runs/           one folder per run: meta, results, transcripts, grade (in the records folder)
 ```
@@ -605,6 +611,94 @@ and 53 of `train-rl`'s repeat a case of one of the frozen suites. All of
 them are non-spending. `train_grpo.py` and `sft_data.py` leave those out
 (`frozen_content` in `sft_data.py`'s stats: 173 of `train`, 344 of
 `train-2`, against every frozen suite).
+
+## Lives
+
+Every other suite gives each case a fresh copy of a ready-made history, so
+what the agent files is thrown away. A life starts blank instead: no
+categories, tags, records or memory, and everything in the ledger comes
+from the agent's own earlier sessions plus the user's review.
+
+`lives.py` draws each user's hidden habits (merchants with how often they
+visit and how they file them, cards, monthly bills, a work merchant, trips,
+a merchant they start filing differently) and the events those habits
+produce: receipts, emails, bank and wallet notifications, notes and
+non-spending messages, sometimes the same payment twice. The events depend
+only on the seed, never on what the agent did, so two models on one life
+see the same sessions. `agentic-life` is the frozen eval (fingerprint
+`0bb68392ea8ad94c`, 45 lives, 7,936 sessions): 15 lives each of 20–60,
+60–250 and 250–500 sessions, stratified within each band, half the names
+invented from the eval half, 30% of tills in `tills.py`'s varied layouts. A
+merchant that drifts is visited at least twice before the change and twice
+after it.
+
+`bills.py` gives each user one to three bills (energy, internet, mobile),
+each paid once a month from one card. The first notice of a bill names the
+provider and the account reference. Later bank notices may leave the
+provider out and show only the amount (trait `amount_only`) or the amount
+and the reference (`reference_only`), but only when the user's earlier
+payments settle whose bill it is. `agentic-life` has 118 of these, and one
+`queryRecords` call, by `amount` or by `text`, finds the provider of each.
+
+```bash
+python3 lives.py --name agentic-life --variety 0.3
+python3 lives.py --name train-lives --novel-split train --seed 7 --band 20-60:150 --band 60-500:40
+python3 life_show.py --suite agentic-life
+```
+
+`reviewer.py` plays the user. A right draft is filed. A wrong one is
+corrected to the truth and filed, or approved as it is when the user isn't
+diligent. A message that isn't spending is discarded, a payment the agent
+missed is added by hand, and the second copy of a payment is removed. A
+proposed category is accepted under the agent's name when it exactly
+matches (after folding) one of the names this user would accept for it,
+`locales.CATEGORY_NAMES`, and the category doesn't exist yet; otherwise it
+is rejected, naming the one wanted. The names leave out ones that cover
+only part of a category, such as "Electronics" for shopping or "Phone" for
+bills, because everything the user files there later would carry that name.
+Wrong means not `record_all`, which asks for a proposal but not for a good
+name, as on `dev`; a rejected name shows in `proposal_wording`,
+`category_rejected` and the outcome `corrected`. Three settings:
+
+- `--auto-file`: drafts the grader would approve (confidence 0.8 or more,
+  an existing category, nothing proposed) are filed without review, as
+  the app might. `session.py` sends every draft to review today.
+- `--diligence`: the share of reviewed mistakes the user corrects (1.0).
+- `--lag`: sessions that pass before the user reviews (0). Meanwhile the
+  draft waits in the ledger as an unconfirmed record. If it proposed a
+  category or tag that another review creates in the meantime, it is filed
+  under that one and doesn't count as a mistake.
+
+A baseline on the shipped GGUF, through the same llama-server as
+`baseline_gguf.ipynb`:
+
+```bash
+python3 life_run.py --suite agentic-life --name qwen3.5-0.8b-grpo-r3-q8_0-life \
+  --base-url http://127.0.0.1:8090/v1 --model qwen --reasoning-effort none --workers 8
+python3 life_run.py --suite agentic-life --name qwen3.5-0.8b-grpo-r3-q8_0-life-auto --auto-file \
+  --base-url http://127.0.0.1:8090/v1 --model qwen --reasoning-effort none --workers 8
+python3 life_grade.py qwen3.5-0.8b-grpo-r3-q8_0-life
+python3 life_grade.py qwen3.5-0.8b-grpo-r3-q8_0-life-auto --against qwen3.5-0.8b-grpo-r3-q8_0-life
+```
+
+`--workers` is lives in flight; sessions within a life run one after
+another. `life_grade.py` reports each score as a rate per session, overall
+and by stage of life, counted by the payments the user has made so far
+(0–10, 10–50, 50–200, 200+), not by records in the ledger, so models stay
+comparable. Intervals are bootstrapped by user, since sessions in one life
+aren't independent. It also counts what is left at the end of each life:
+wrong records, duplicates, and whether memory was used. `--against`
+compares two runs session by session, with intervals of the difference
+bootstrapped by user.
+
+`would_file_wrong` is what `--auto-file` would have filed wrong, by the
+reviewer's own rule, and it counts a confident second copy of a payment.
+Today's contract has no way to say "already recorded", so the gold answer
+to a second copy is still to draft it: the oracle backend scores 1.0 on
+`record_all` and, with `--auto-file`, files every second copy wrong (0.046
+per session). A model that answers "not spending" instead loses
+`record_core` there but files nothing wrong. Read duplicates from
+`duplicate_drafted` and `duplicate_filed`, not from the record scores.
 
 ## Tests
 

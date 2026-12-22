@@ -49,7 +49,7 @@ GOODS_A_SHOPPING_CATEGORY_COVERS = ("clothing", "home", "pets", "kids")
 def broad_category_alternative(gold, user):
     titles = CATEGORY_TITLES.get(user["language"], {})
     kind = next((k for k, title in titles.items() if title == gold["proposedCategory"]), None)
-    shopping = titles.get("shopping")
+    shopping = user.get("categoryTitles", titles).get("shopping")
     if kind in GOODS_A_SHOPPING_CATEGORY_COVERS and shopping in user["categories"]:
         return shopping
     return None
