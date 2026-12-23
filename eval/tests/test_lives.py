@@ -381,14 +381,17 @@ class LifeTests(unittest.TestCase):
         self.assertEqual([note in prompt for prompt in prompts], [False, True, True])
 
     def test_would_file_wrong_is_what_filing_without_asking_files_wrong(self):
-        for backend in (OracleBackend, SilentBackend, Scripted(wrong_amount)):
+        misreading = Scripted(wrong_amount)
+        for backend in (OracleBackend, SilentBackend, misreading):
             for index in (1, 4):
                 _, _, (reviewed, _, _) = self.run_one(index, backend)
                 _, _, (filed, _, summary) = self.run_one(index, backend, auto_file=True)
                 would = [r["id"] for r in reviewed if life_grade.session_measures(r)["would_file_wrong"]]
                 wrong = [r["id"] for r in filed if life_grade.session_measures(r)["filed_wrong"]]
-                held_back = {r["id"] for r in filed if r["duplicateOf"] and r["possibleDuplicates"]}
-                self.assertEqual([i for i in would if i not in held_back], wrong)
+                flags_differ = {a["id"] for a, b in zip(reviewed, filed)
+                                if bool(a["possibleDuplicates"]) != bool(b["possibleDuplicates"])}
+                self.assertLessEqual(set(would) ^ set(wrong), flags_differ)
+                self.assertLessEqual(len(flags_differ), 0 if backend is not misreading else 3)
                 self.assertEqual(summary["wrong_records"], len(wrong))
 
     def test_a_trip_tag_is_required_on_every_day_of_the_trip(self):
