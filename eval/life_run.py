@@ -47,7 +47,7 @@ def life_summary(user, state, ledger, rows):
             "memory": ledger.memory(), "feedback": len(state.feedback)}
 
 
-def run_life(user, events, make_backend, settings, review, keep_folder=None):
+def run_life(user, events, make_backend, settings, review, keep_folder=None, before_session=None):
     folder = keep_folder or tempfile.mkdtemp(prefix="life-")
     try:
         ledger = Ledger.create(folder)
@@ -57,6 +57,8 @@ def run_life(user, events, make_backend, settings, review, keep_folder=None):
         for event in events:
             case = resolve(event, state)
             view = user_view(state, ledger, event["day"])
+            if before_session:
+                before_session(event, case, view, ledger)
             config = SessionConfig(today=event["today"], local_currency=user["localCurrency"],
                                    preferences=list(user["preferences"]), max_tool_rounds=settings["max_tool_rounds"],
                                    tool_tokens=settings["tool_tokens"], answer_tokens=settings["answer_tokens"])

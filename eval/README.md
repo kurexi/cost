@@ -38,6 +38,8 @@ bills.py        the monthly bills in those lives, in 7 locales: providers, price
 reviewer.py     the oracle user: reviews each session, files, corrects or discards, accepts or rejects proposals
 life_run.py     runs the agent through whole lives, the ledger and memory carried from session to session
 life_grade.py   grades a run of lives by stage of life, with intervals bootstrapped by user
+life_checks.py  freezes single sessions out of the lives, a sample per thing the model gets wrong there, and scores runs on them
+teacher_check.ipynb the teacher and the trained 0.8B on those sessions, before the teacher is distilled on lives
 life_show.py    prints a life: the user's habits, then every event, for reading a suite by hand
 suites/         dev (280 cases), dev-novel (280, invented merchants and items), dev-varied (280, varied tills), holdout (140) and agentic-life (45 lives), committed and frozen
 novel_names.py  invents merchants and item names per simulated user, from two disjoint halves (train, eval)
@@ -690,6 +692,17 @@ aren't independent. It also counts what is left at the end of each life:
 wrong records, duplicates, and whether memory was used. `--against`
 compares two runs session by session, with intervals of the difference
 bootstrapped by user.
+
+**Checks.** Whole lives are slow for a large model, since each life's
+sessions run one after another. `life_checks.py make` replays a suite of
+lives with the right answers and freezes the ledger just before the sessions
+that matter: a category change, a trip or work tag, a category that doesn't
+exist yet, a receipt with no printed total, a vague bill, and a sample of
+ordinary ones. The result is a normal suite with one user per case (381
+cases, fingerprint `b9fa913e93b6f140`, 25 MB, git-ignored), so `run.py` runs
+it in parallel. `life_checks.py report` scores each check on its own field.
+`teacher_check.ipynb` runs the teacher and the trained 0.8B on it. It
+measures only: choose instructions and training data on other lives.
 
 **Possible duplicates.** After the model answers, `spending_agent/duplicates.py`
 compares the draft with every saved record and names up to three that may be

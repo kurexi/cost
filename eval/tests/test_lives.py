@@ -10,6 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
 import bills
+import life_checks
 import life_grade
 import lives
 from backends import OracleBackend, SilentBackend, gold_answer
@@ -17,6 +18,7 @@ from grade import ALL, fold, names_match, score_case
 from life_run import drop_unfinished_lives, run_life
 from locales import CATEGORY_KEYS, CATEGORY_NAMES, CATEGORY_TITLES, LOCALES
 from receipts import HOME_LOCALES
+from run import run_case
 from reviewer import LifeState, Reviewer, ReviewSettings, resolve, user_view
 from suite import append_jsonl, load_suite
 
@@ -670,6 +672,45 @@ class LateReceiptTests(unittest.TestCase):
             self.assertLess(notice["day"], receipt["day"])
             for name in ("merchant", "amountMinorUnits", "currencyCode"):
                 self.assertEqual(notice["gold"][name], receipt["gold"][name])
+
+
+class CheckTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.events, users = lives.build(seed=31, bands=((60, 110, 7),))
+        cls.lives = {u["id"]: u for u in users}
+        cls.cases, states = life_checks.build(cls.events, cls.lives, per_check=6, workers=2)
+        cls.states = {s["id"]: s for s in states}
+
+    def with_check(self, check):
+        found = [(c, self.states[c["user"]]) for c in self.cases if check in c["traits"]]
+        self.assertTrue(found, check)
+        return found
+
+    def test_each_session_sees_only_what_was_filed_before_it(self):
+        order = {e["id"]: e["index"] for e in self.events}
+        for case in self.cases:
+            self.assertTrue(all(order[r["id"]] < order[case["id"]] for r in self.states[case["user"]]["records"]))
+
+    def test_checks_hold_what_they_say(self):
+        for case, state in self.with_check("check_category_change"):
+            filed = [r["category"] for r in state["records"] if r["merchant"] == case["gold"]["merchant"]]
+            self.assertIn(filed[-1], case["gold"]["categoryAccepted"])
+            self.assertFalse(set(filed) <= set(case["gold"]["categoryAccepted"]))
+        for case, state in self.with_check("check_trip_tag"):
+            self.assertTrue(set(case["gold"]["tags"]) <= set(state["tags"]))
+        for case, _ in self.with_check("check_new_category"):
+            self.assertEqual(case["gold"]["category"], "")
+
+    def test_right_answers_are_right_on_the_frozen_ledger(self):
+        for case in self.cases:
+            row, _ = run_case(case, self.states[case["user"]], OracleBackend, SETTINGS)
+            self.assertTrue(score_case(case, row, self.states[case["user"]])["record_all"], case["id"])
+
+    def test_the_same_seed_gives_the_same_sessions(self):
+        again = life_checks.build(self.events, self.lives, per_check=6, workers=2)
+        self.assertEqual(life_checks.fingerprint(*again),
+                         life_checks.fingerprint(self.cases, list(self.states.values())))
 
 
 class CommittedSuiteTests(unittest.TestCase):
