@@ -219,6 +219,15 @@ def _top(names, limit=TOP_NAMES, counted=False):
     return ", ".join(f"{name} ({count})" if counted else name for name, count in ordered)
 
 
+def _latest_filing(records):
+    filed = [r for r in records if r.category]
+    if len({r.category for r in filed}) < 2:
+        return ""
+    newest = [r.category for r in sorted(filed, key=lambda r: r.date if day(r.date) else "")][::-1]
+    streak = next(i for i, category in enumerate(newest) if category != newest[0])
+    return f", the latest {'one' if streak == 1 else streak} under {newest[0]}"
+
+
 def _words(text):
     return [w for w in (matching.key(word) for word in matching.words(text))
             if len(w) >= matching.MINIMUM_WORD_LENGTH and w not in IGNORED_WORDS]
@@ -362,7 +371,10 @@ def query_merchants(snapshot, arguments):
         count = "1 record" if len(group) == 1 else f"{len(group)} records"
         line = f"- {name}: {count}"
         filed = _top([r.category for r in group], limit=TOP_NAMES, counted=True)
-        line += f"; filed under {filed}" if filed else "; not filed under a category"
+        line += f"; filed under {filed}{_latest_filing(group)}" if filed else "; not filed under a category"
+        tags = _top([tag for r in group for tag in r.tags], counted=True)
+        if tags:
+            line += f"; tagged {tags}"
         line += f"; {_amount_range(group)}"
         paid = _top([r.payment_instrument for r in group])
         if paid:

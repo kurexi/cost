@@ -62,6 +62,33 @@ class QueryTests(unittest.TestCase):
         self.assertIn("filed under Groceries (1)", answer.message)
         self.assertIn("paid with Monzo", answer.message)
 
+    def merchant_line(self, *records):
+        snapshot = Snapshot(records=list(records), categories=[], tags=[])
+        return tools.query_merchants(snapshot, {"pattern": "Primark"}).evidence
+
+    def test_merchants_show_a_change_of_category(self):
+        line = self.merchant_line(record("a", "2026-10-03", "Primark", 100, "Shopping"),
+                                  *(record(f"b{n}", f"2026-09-0{n}", "Primark", 100, "Clothing") for n in (1, 2, 3)),
+                                  record("c", "2026-10-02", "Primark", 100, "Shopping"),
+                                  record("d", "2026-10-04", "Primark", 100))
+        self.assertIn("filed under Clothing (3), Shopping (2), the latest 2 under Shopping;", line)
+
+    def test_merchants_on_the_same_day_go_by_filing_order(self):
+        line = self.merchant_line(record("a", "2026-10-01", "Primark", 100, "Clothing"),
+                                  record("b", "2026-10-01", "Primark", 100, "Shopping"),
+                                  record("c", "someday", "Primark", 100, "Clothing"))
+        self.assertIn("filed under Clothing (2), Shopping (1), the latest one under Shopping;", line)
+
+    def test_merchants_with_one_category_show_no_latest(self):
+        line = self.merchant_line(record("a", "2026-10-01", "Primark", 100, "Clothing"),
+                                  record("b", "2026-10-02", "Primark", 100, "Clothing"))
+        self.assertEqual(line, "- Primark: 2 records; filed under Clothing (2); each 1.00 GBP; last 2026-10-02.")
+
+    def test_merchants_show_tags(self):
+        line = self.merchant_line(record("a", "2026-10-01", "Primark", 100, "Clothing", tags=("Work", "Japan Trip")),
+                                  record("b", "2026-10-02", "Primark", 100, "Clothing", tags=("Work",)))
+        self.assertIn("filed under Clothing (2); tagged Work (2), Japan Trip (1); each", line)
+
     def test_merchants_need_a_pattern(self):
         self.assertEqual(tools.query_merchants(self.snapshot, {}).summary, "invalid query")
 

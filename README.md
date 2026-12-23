@@ -155,7 +155,7 @@ user's past records.
 
 | tool | what it answers | calls a session |
 |---|---|---|
-| `queryMerchants` | a merchant as the user spells it, matched loosely enough for OCR ("TESCO STORES 3297" finds "Tesco"): how often they buy there, the categories they file it under, amounts, cards, the last date | 3 |
+| `queryMerchants` | a merchant as the user spells it, matched loosely enough for OCR ("TESCO STORES 3297" finds "Tesco"): how often they buy there, the categories they file it under and the latest one, tags, amounts, cards, the last date | 3 |
 | `queryRecords` | past records by merchant, category, tag, a word, an amount or dates, grouped with counts, amounts and how regularly they recur | 4 |
 | `queryCategories` | the user's categories by title, with the merchants and amounts under each | 3 |
 | `queryTags` | the user's tags, whether each is an event (with its dates) or standing, and what is under it | 3 |
