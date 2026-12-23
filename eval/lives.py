@@ -34,6 +34,7 @@ DRIFT_TARGETS = {"groceries": ["home"], "home": ["shopping"], "shopping": ["home
                  "kids": ["shopping"], "pets": ["shopping"], "health": ["shopping"], "entertainment": ["dining"],
                  "fuel": ["transport"], "transport": []}
 DRIFT_VISITS = 2
+LATE_RECEIPT_DAYS = (1, 20)
 
 
 def parse_band(text):
@@ -284,19 +285,33 @@ def non_spending_event(rng, user, merchants):
             "intent": {"categoryKeys": [], "tag": None, "duplicateOf": None}}
 
 
-def make_events(rng, user, world, variety, duplicate_share):
+def notice_before_receipt(rng, user, world, receipt, payment):
+    notice = duplicate_event(rng, user, world, {**receipt, "id": None}, payment)
+    return {**notice, "traits": [t for t in notice["traits"] if t != "duplicate_payment"]}
+
+
+def late_receipt(receipt, notice_id):
+    return {**receipt, "traits": sorted([*receipt["traits"], "duplicate_payment", "late_receipt"]),
+            "intent": {**receipt["intent"], "duplicateOf": notice_id}}
+
+
+def make_events(rng, user, world, variety, duplicate_share, late_receipt_share=0.0):
     start = date.fromisoformat(user["start"])
     days = sorted(rng.randrange(user["days"]) for _ in range(user["length"]))
     events, recent, spending = [], [], 0
     waiting, payees = bills.due(user), {}
+    unscanned = []
     for index, day in enumerate(days):
         today = start + timedelta(days=day)
         seen = sorted({m["name"] for m in user["merchants"] if m["fromDay"] <= day})
         candidates = [(event, payment) for event, payment, paid_day in recent
                       if day - paid_day <= 5 and event["style"] in ("till", "email")
                       and "cash_change" not in event["traits"]]
-        payment = None
-        if waiting and waiting[0][0] <= day:
+        payment = kept = None
+        if unscanned and unscanned[0][0] <= day:
+            _, notice_id, receipt = unscanned.pop(0)
+            body = late_receipt(receipt, notice_id)
+        elif waiting and waiting[0][0] <= day:
             due_day, bill = waiting.pop(0)
             when = datetime.fromisoformat(user["start"]) + timedelta(days=due_day)
             body, payment = bill_event(rng, user, world, bill, when, payees)
@@ -308,8 +323,16 @@ def make_events(rng, user, world, variety, duplicate_share):
             body = non_spending_event(rng, user, seen)
         else:
             body, payment = spending_event(rng, user, world, day, today, variety)
+            if (late_receipt_share and body["style"] in ("till", "email")
+                    and not {"cash_change", "mixed_merchant"} & set(body["traits"])
+                    and rng.random() < late_receipt_share):
+                kept, body = body, notice_before_receipt(rng, user, world, body, payment)
+                payment = None
         event = {"id": f"{user['id']}-s{index:03d}", "user": user["id"], "index": index, "day": day,
                  "today": today.isoformat(), "homeLocale": user["home"], "spendingBefore": spending, **body}
+        if kept:
+            unscanned.append((day + rng.randint(*LATE_RECEIPT_DAYS), event["id"], kept))
+            unscanned.sort(key=lambda late: late[0])
         if payment:
             recent = [r for r in recent if day - r[2] <= 5] + [(event, payment, day)]
             payees.setdefault(payment["total"], set()).add(event["gold"]["merchant"])
@@ -326,9 +349,10 @@ def drift_shows(events, drift):
     return min(before, len(visits) - before) >= DRIFT_VISITS
 
 
-def make_life(seed, index, user, world, drifts, variety, duplicate_share):
+def make_life(seed, index, user, world, drifts, variety, duplicate_share, late_receipt_share=0.0):
     def events():
-        return make_events(random.Random(f"lives-{seed}-events-{index}"), user, world, variety, duplicate_share)
+        return make_events(random.Random(f"lives-{seed}-events-{index}"), user, world, variety, duplicate_share,
+                           late_receipt_share)
 
     life = events()
     shown = next((drift for drift in drifts if drift_shows(life, drift)), None)
@@ -347,14 +371,15 @@ def lengths(rng, bands):
     return out
 
 
-def build(seed, bands=DEFAULT_BANDS, novel_share=0.5, split="eval", variety=0.0, duplicate_share=0.05):
+def build(seed, bands=DEFAULT_BANDS, novel_share=0.5, split="eval", variety=0.0, duplicate_share=0.05,
+          late_receipt_share=0.0):
     rng = random.Random(f"lives-{seed}")
     users, events = [], []
     for index, length in enumerate(lengths(rng, bands)):
         home = v1.HOME_LOCALES[index % len(v1.HOME_LOCALES)]
         habit_rng = random.Random(f"lives-{seed}-habits-{index}")
         user, world, drifts = make_habits(habit_rng, seed, home, index, length, novel_share, split)
-        life = make_life(seed, index, user, world, drifts, variety, duplicate_share)
+        life = make_life(seed, index, user, world, drifts, variety, duplicate_share, late_receipt_share)
         user["categoryKeys"] = sorted({k for e in life for k in e["intent"]["categoryKeys"]})
         users.append(user)
         events += life
@@ -417,12 +442,17 @@ def main():
     ap.add_argument("--variety", type=float, default=0.0, help="share of tills rendered in tills.py's varied layouts")
     ap.add_argument("--duplicate-share", type=float, default=0.05,
                     help="chance that a payment made as a till or email comes again as a bank notification")
+    ap.add_argument("--late-receipt-share", type=float, default=0.0,
+                    help="chance that a till or email arrives 1 to 20 days after the bank notice of the same payment")
     ap.add_argument("--out-dir", default=os.path.join(HERE, "suites"))
     args = ap.parse_args()
     bands = tuple(args.band or DEFAULT_BANDS)
-    events, users = build(args.seed, bands, args.novel_share, args.novel_split, args.variety, args.duplicate_share)
+    events, users = build(args.seed, bands, args.novel_share, args.novel_split, args.variety, args.duplicate_share,
+                          args.late_receipt_share)
     settings = {"seed": args.seed, "bands": [list(b) for b in bands], "novelShare": args.novel_share,
                 "novelSplit": args.novel_split, "variety": args.variety, "duplicateShare": args.duplicate_share}
+    if args.late_receipt_share:
+        settings["lateReceiptShare"] = args.late_receipt_share
     meta = write(os.path.join(args.out_dir, args.name), args.name, events, users, settings)
     print(json.dumps(meta, ensure_ascii=False, indent=1))
 

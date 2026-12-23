@@ -317,6 +317,12 @@ class LifeTests(unittest.TestCase):
         self.assertTrue(filed)
         self.assertEqual(summary["wrong_records"], len(filed))
 
+    def test_a_possible_duplicate_is_never_filed_without_asking(self):
+        _, events, (rows, _, _) = self.run_one(4, OracleBackend, auto_file=True)
+        flagged = [r for r in rows if r["possibleDuplicates"]]
+        self.assertTrue([r for r in flagged if r["duplicateOf"] in r["possibleDuplicates"]])
+        self.assertNotIn("filed_without_review", {r["review"]["outcome"] for r in flagged})
+
     def test_a_late_review_never_rejects_what_was_right_when_drafted(self):
         for lag in (0, 3, 10):
             for index in (0, 3, 4):
@@ -380,8 +386,10 @@ class LifeTests(unittest.TestCase):
                 _, _, (reviewed, _, _) = self.run_one(index, backend)
                 _, _, (filed, _, summary) = self.run_one(index, backend, auto_file=True)
                 would = [r["id"] for r in reviewed if life_grade.session_measures(r)["would_file_wrong"]]
-                self.assertEqual(would, [r["id"] for r in filed if life_grade.session_measures(r)["filed_wrong"]])
-                self.assertEqual(summary["wrong_records"], len(would))
+                wrong = [r["id"] for r in filed if life_grade.session_measures(r)["filed_wrong"]]
+                held_back = {r["id"] for r in filed if r["duplicateOf"] and r["possibleDuplicates"]}
+                self.assertEqual([i for i in would if i not in held_back], wrong)
+                self.assertEqual(summary["wrong_records"], len(wrong))
 
     def test_a_trip_tag_is_required_on_every_day_of_the_trip(self):
         def untagged(answer, case):
@@ -643,6 +651,22 @@ class GradeTests(unittest.TestCase):
         better = life_grade.compare_lives(base, best)["overall"]
         self.assertEqual(better["lives"], 3)
         self.assertGreater(better["record_all"]["ci95"][0], 0)
+
+
+class LateReceiptTests(unittest.TestCase):
+    def test_the_receipt_follows_the_bank_notice_of_the_same_payment(self):
+        events, _ = lives.build(seed=3, bands=BANDS, late_receipt_share=0.5)
+        by_id = {e["id"]: e for e in events}
+        late = [e for e in events if "late_receipt" in e["traits"]]
+        self.assertTrue(late)
+        self.assertTrue(any(not e["gold"]["purchaseDate"] for e in late))
+        for receipt in late:
+            notice = by_id[receipt["intent"]["duplicateOf"]]
+            self.assertEqual((notice["style"], notice["intent"]["duplicateOf"]), ("notification", None))
+            self.assertIn(receipt["style"], ("till", "email"))
+            self.assertLess(notice["day"], receipt["day"])
+            for name in ("merchant", "amountMinorUnits", "currencyCode"):
+                self.assertEqual(notice["gold"][name], receipt["gold"][name])
 
 
 class CommittedSuiteTests(unittest.TestCase):

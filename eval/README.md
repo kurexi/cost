@@ -691,12 +691,29 @@ wrong records, duplicates, and whether memory was used. `--against`
 compares two runs session by session, with intervals of the difference
 bootstrapped by user.
 
+**Possible duplicates.** After the model answers, `spending_agent/duplicates.py`
+compares the draft with every saved record and names up to three that may be
+the same payment. It adds up evidence (amount, merchant, date, time, card,
+and whether one is a receipt and the other a bank notice), and a detail that
+is missing counts as unknown, not as different. A receipt that prints no date
+is drafted with the day it was scanned, so that date is not used as evidence
+unless the content prints it. The model never sees the result and the
+contract doesn't change. A draft with a possible duplicate is always
+reviewed, also with `--auto-file`. `life_grade.py` prints the share of second
+copies flagged and of other sessions flagged by mistake.
+
+In `agentic-life` the second copy is always the bank's notice. For receipts
+that arrive after it, some with no date, generate lives with
+`--late-receipt-share 0.15`: the notice comes first and the receipt 1 to 20
+days later (trait `late_receipt`).
+
 `would_file_wrong` is what `--auto-file` would have filed wrong, by the
 reviewer's own rule, and it counts a confident second copy of a payment.
 Today's contract has no way to say "already recorded", so the gold answer
-to a second copy is still to draft it: the oracle backend scores 1.0 on
-`record_all` and, with `--auto-file`, files every second copy wrong (0.046
-per session). A model that answers "not spending" instead loses
+to a second copy is still to draft it. With `--auto-file` only the second
+copies the finder misses are filed. A misread amount can hide a second copy
+in one mode and not the other, because the finder compares it with the
+amounts in that run's ledger. A model that answers "not spending" instead loses
 `record_core` there but files nothing wrong. Read duplicates from
 `duplicate_drafted` and `duplicate_filed`, not from the record scores.
 

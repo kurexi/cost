@@ -82,8 +82,9 @@ class Reviewer:
     def user(self):
         return self.state.user
 
-    def after_session(self, event, case, draft, scores):
-        confident = bool(draft and draft["is_spending"]) and self.needs_no_look(draft, scores)
+    def after_session(self, event, case, draft, scores, possible_duplicates=()):
+        confident = bool(draft and draft["is_spending"]) and self.needs_no_look(draft, scores) \
+            and not possible_duplicates
         right = confident and self.right_to_file(event, scores)
         self.state.outcomes[event["id"]] = {"would_auto_file": confident, "would_file_wrong": confident and not right}
         if confident and self.settings.auto_file:

@@ -53,7 +53,10 @@ python3 -m spending_agent memory ~/ledger --history
 
 Each `process` run writes one row to `review.csv` and the whole session to
 `sessions/<id>.json` (messages, tool calls, findings, the contract
-fingerprint). Every draft goes to review. If the server needs a key, set
+fingerprint). Every draft goes to review. When a draft may be a payment that
+is already in the ledger, such as a receipt scanned days after the bank's
+notice, `process` and `review` name the saved record and `process` says why.
+Nothing is removed: whether they are one payment is for you to say. If the server needs a key, set
 `SPENDING_AGENT_API_KEY`.
 
 Tests:

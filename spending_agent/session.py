@@ -4,7 +4,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 
 from . import draft as contract
-from . import tools
+from . import duplicates, tools
 from .backend import arguments_of, describe_error, tool_calls_of, without_thinking
 from .budget import ToolBudget
 from .matching import key
@@ -45,6 +45,7 @@ class SessionResult:
     status: str
     reason: str
     draft: object = None
+    possible_duplicates: list = field(default_factory=list)
 
 
 class Session:
@@ -60,6 +61,7 @@ class Session:
         self.rounds = 0
         self.status, self.reason = "", ""
         self.draft = None
+        self.possible_duplicates = []
 
     def log(self, kind, **data):
         self.events.append({"kind": kind, **data})
@@ -276,7 +278,8 @@ def settle(draft, snapshot):
 
 def _review_row(session):
     d = session.draft
-    row = {"session": session.id, "status": session.status, "reason": session.reason, "content": session.content}
+    row = {"session": session.id, "status": session.status, "reason": session.reason, "content": session.content,
+           "possible_duplicates": ";".join(match.record for match in session.possible_duplicates)}
     if d is not None:
         row.update({
             "is_spending": str(d.is_spending).lower(), "merchant": d.merchant,
@@ -344,9 +347,12 @@ def _final_answer(session, backend, hooks):
     if not draft.is_spending:
         session.stop("not_spending", "The agent read this as not spending.")
         return
+    session.possible_duplicates = duplicates.find(session.draft, session.content, session.config.today,
+                                                  session.snapshot.records)
     problems = "; ".join(draft.problems)
     session.stop("needs_review", "Every draft is reviewed until the audits are ported."
-                 + (f" Problems: {problems}." if problems else ""))
+                 + (f" Problems: {problems}." if problems else "")
+                 + (" It may already be recorded." if session.possible_duplicates else ""))
 
 
 def run_session(ledger, content, backend, config, hooks=None, session_id=None):
@@ -369,10 +375,12 @@ def run_session(ledger, content, backend, config, hooks=None, session_id=None):
         "id": session.id, "contract": contract.contract_fingerprint(), "config": asdict(config),
         "status": session.status, "reason": session.reason, "content": content,
         "draft": asdict(session.draft) if session.draft else None,
+        "possible_duplicates": [asdict(match) for match in session.possible_duplicates],
         "messages": session.messages, "events": session.events,
         "tool_calls": session.budget.calls, "findings": session.budget.findings,
     })
-    return SessionResult(session.id, session.status, session.reason, session.draft)
+    return SessionResult(session.id, session.status, session.reason, session.draft,
+                         session.possible_duplicates)
 
 
 def describe_draft(draft):

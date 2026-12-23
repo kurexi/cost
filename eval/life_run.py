@@ -72,7 +72,8 @@ def run_life(user, events, make_backend, settings, review, keep_folder=None):
             row["scores"] = scores
             row["gold"] = case["gold"]
             row["duplicateOf"] = event["intent"]["duplicateOf"]
-            reviewer.after_session(event, case, transcript["draft"], scores)
+            row["possibleDuplicates"] = [match["record"] for match in transcript["possible_duplicates"]]
+            reviewer.after_session(event, case, transcript["draft"], scores, row["possibleDuplicates"])
             reviewer.review_due(event["index"])
             rows.append(row)
             transcripts.append({"id": event["id"], **transcript})
