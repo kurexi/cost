@@ -22,7 +22,7 @@ GENERATION_PROMPT = "<|im_start|>assistant\n<think>\n\n</think>\n\n"
 ANSWER = {"reasoning": "A till receipt from Tesco; the total line says 12.40.", "isSpending": True,
           "merchant": "Tesco", "paymentInstrument": "", "totalAmount": 12.4, "currencyCode": "GBP",
           "purchaseDate": "2026-05-02", "purchaseTime": "", "category": "Groceries", "proposedCategory": "",
-          "tags": [], "proposedTag": "", "note": "Groceries: milk, bread", "confidence": 0.9}
+          "tags": [], "proposedTag": "", "duplicateOf": "", "note": "Groceries: milk, bread", "confidence": 0.9}
 
 
 def native_call(index, name, arguments):

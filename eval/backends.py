@@ -16,6 +16,7 @@ def gold_answer(case):
         "proposedCategory": gold["proposedCategory"],
         "tags": list(gold["tags"]),
         "proposedTag": "",
+        "duplicateOf": gold.get("duplicateOf", ""),
         "note": ", ".join(gold["noteItems"]),
         "confidence": 1.0,
     }

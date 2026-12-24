@@ -4,7 +4,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 
 from . import draft as contract
-from . import duplicates, tools
+from . import tools
 from .backend import arguments_of, describe_error, tool_calls_of, without_thinking
 from .budget import ToolBudget
 from .matching import key
@@ -45,7 +45,6 @@ class SessionResult:
     status: str
     reason: str
     draft: object = None
-    possible_duplicates: list = field(default_factory=list)
 
 
 class Session:
@@ -61,7 +60,6 @@ class Session:
         self.rounds = 0
         self.status, self.reason = "", ""
         self.draft = None
-        self.possible_duplicates = []
 
     def log(self, kind, **data):
         self.events.append({"kind": kind, **data})
@@ -273,21 +271,28 @@ def settle(draft, snapshot):
             if canonical not in draft.tags:
                 draft.tags.append(canonical)
             draft.proposed_tag = ""
+    if draft.duplicate_of:
+        clean = draft.duplicate_of.strip().strip("[]").strip()
+        matched = next((r.id for r in snapshot.records if r.id.casefold() == clean.casefold()), "") if clean else ""
+        if matched:
+            draft.duplicate_of = matched
+        else:
+            draft.problems.append(f"duplicateOf {draft.duplicate_of!r} is not a record in the ledger; cleared")
+            draft.duplicate_of = ""
     return draft
 
 
 def _review_row(session):
     d = session.draft
-    row = {"session": session.id, "status": session.status, "reason": session.reason, "content": session.content,
-           "possible_duplicates": ";".join(match.record for match in session.possible_duplicates)}
+    row = {"session": session.id, "status": session.status, "reason": session.reason, "content": session.content}
     if d is not None:
         row.update({
             "is_spending": str(d.is_spending).lower(), "merchant": d.merchant,
             "payment_instrument": d.payment_instrument,
             "amount_minor": "" if d.amount_minor is None else str(d.amount_minor), "currency": d.currency,
             "date": d.date, "time": d.time, "category": d.category, "proposed_category": d.proposed_category,
-            "tags": ";".join(d.tags), "proposed_tag": d.proposed_tag, "note": d.note,
-            "confidence": f"{d.confidence:.2f}", "reasoning": d.reasoning,
+            "tags": ";".join(d.tags), "proposed_tag": d.proposed_tag, "duplicate_of": d.duplicate_of,
+            "note": d.note, "confidence": f"{d.confidence:.2f}", "reasoning": d.reasoning,
         })
     return row
 
@@ -347,12 +352,9 @@ def _final_answer(session, backend, hooks):
     if not draft.is_spending:
         session.stop("not_spending", "The agent read this as not spending.")
         return
-    session.possible_duplicates = duplicates.find(session.draft, session.content, session.config.today,
-                                                  session.snapshot.records)
     problems = "; ".join(draft.problems)
     session.stop("needs_review", "Every draft is reviewed until the audits are ported."
-                 + (f" Problems: {problems}." if problems else "")
-                 + (" It may already be recorded." if session.possible_duplicates else ""))
+                 + (f" Problems: {problems}." if problems else ""))
 
 
 def run_session(ledger, content, backend, config, hooks=None, session_id=None):
@@ -362,7 +364,8 @@ def run_session(ledger, content, backend, config, hooks=None, session_id=None):
         hook.on_start(session)
     if session.phase != "done":
         prompt = contract.assemble_prompt(config.today, config.local_currency, session.snapshot.categories,
-                                          session.snapshot.tags, config.preferences, session.memory, content)
+                                          session.snapshot.tags, config.preferences, session.memory, content,
+                                          recent_records=session.snapshot.records)
         session.messages = [{"role": "system", "content": contract.INSTRUCTIONS},
                             {"role": "user", "content": prompt}]
         try:
@@ -375,12 +378,10 @@ def run_session(ledger, content, backend, config, hooks=None, session_id=None):
         "id": session.id, "contract": contract.contract_fingerprint(), "config": asdict(config),
         "status": session.status, "reason": session.reason, "content": content,
         "draft": asdict(session.draft) if session.draft else None,
-        "possible_duplicates": [asdict(match) for match in session.possible_duplicates],
         "messages": session.messages, "events": session.events,
         "tool_calls": session.budget.calls, "findings": session.budget.findings,
     })
-    return SessionResult(session.id, session.status, session.reason, session.draft,
-                         session.possible_duplicates)
+    return SessionResult(session.id, session.status, session.reason, session.draft)
 
 
 def describe_draft(draft):
@@ -395,6 +396,7 @@ def describe_draft(draft):
              + (f"   (proposed: {draft.proposed_category})" if draft.proposed_category else ""),
              f"tags               {', '.join(draft.tags) or '—'}"
              + (f"   (proposed: {draft.proposed_tag})" if draft.proposed_tag else ""),
+             *([f"duplicate of       {draft.duplicate_of}"] if draft.duplicate_of else []),
              f"note               {draft.note or '—'}",
              f"confidence         {draft.confidence:.2f}",
              f"reasoning          {draft.reasoning}"]

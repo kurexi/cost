@@ -10,9 +10,10 @@ from suite import RUNS, load_suite, read_jsonl
 from locales import CATEGORY_TITLES
 
 FIELDS = ["answered", "status", "is_spending", "amount", "currency", "merchant", "instrument", "category",
-          "date", "time", "tags", "proposed_tag", "note_items", "record_core", "record_all"]
-REWARD_WEIGHTS = {"is_spending": 0.10, "amount": 0.28, "currency": 0.09, "merchant": 0.14, "category": 0.14,
-                  "instrument": 0.07, "date": 0.07, "time": 0.03, "tags": 0.06, "proposed_tag": 0.02}
+          "date", "time", "tags", "proposed_tag", "duplicate", "note_items", "record_core", "record_all"]
+REWARD_WEIGHTS = {"is_spending": 0.10, "amount": 0.25, "currency": 0.09, "merchant": 0.13, "category": 0.13,
+                  "instrument": 0.06, "date": 0.07, "time": 0.03, "tags": 0.06, "proposed_tag": 0.02,
+                  "duplicate": 0.06}
 WASTED_PER_CALL = 0.03
 FULL_RECORD_BONUS = 0.05
 NO_DRAFT = -1.0
@@ -22,7 +23,7 @@ RIGHT_APPROVAL_BONUS = 0.05
 FALSE_APPROVAL_PENALTY = RIGHT_APPROVAL_BONUS * APPROVAL_PRECISION / (1 - APPROVAL_PRECISION)
 BOOTSTRAP_RESAMPLES = 2000
 CORE = ("is_spending", "amount", "currency", "merchant", "category")
-ALL = CORE + ("date", "time", "instrument", "tags", "proposed_tag")
+ALL = CORE + ("date", "time", "instrument", "tags", "proposed_tag", "duplicate")
 
 
 def fold(text):
@@ -131,6 +132,7 @@ def score_case(case, result, user):
     proposal = fold(draft["proposed_tag"])
     restates = proposal and any(proposal == fold(t) for t in user["tags"])
     s["proposed_tag"] = float(not proposal or (gold["proposedTagMode"] == "optional" and not restates))
+    s["duplicate"] = float((draft.get("duplicate_of") or "").casefold() == (gold.get("duplicateOf") or "").casefold())
     note = fold(draft["note"])
     items = [fold(item) for item in gold["noteItems"] if fold(item)]
     s["note_items"] = sum(1 for item in items if item in note) / len(items) if items else 1.0

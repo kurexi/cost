@@ -1,9 +1,14 @@
 import hashlib
 import json
+import re
 from decimal import Decimal
 from dataclasses import dataclass, field
 
-from .money import minor_units
+from .money import minor_units, money
+
+RECENT_RECORDS_LIMIT = 10
+NOTE_PREVIEW_LIMIT = 40
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 INSTRUCTIONS = (
     "You are the spending agent inside a personal expense tracking app: you help the user keep their spending "
@@ -29,13 +34,19 @@ INSTRUCTIONS = (
     "Tags: most spending belongs under no tag. Put a purchase under one of the user's tags only when it plainly "
     "belongs to that trip, event, project or purpose, and propose a new tag only when the content shows a "
     "distinct trip, event or project beginning. "
+    "Before filing, check whether this payment is already in the ledger — recent records are shown in the prompt, "
+    "and queryMerchants or queryRecords can look further back or read a saved record's full text by id. When the "
+    "content is a second copy of a payment already in the ledger (such as a bank notification for a receipt already "
+    "recorded, or a late receipt for a bank debit already recorded), still draft the fields from this content and "
+    "set duplicateOf to that saved record's id; leave duplicateOf empty when it is a separate purchase. "
     "Your memory is the notes you keep for yourself across sessions. Edit it with the memory tool when you learn "
     "something that will help with future records: append a line, or replace a passage that turned out wrong. "
     "Keep it short — it is limited to 1,000 characters — and never use it as a log of single purchases. "
     "The user's standing preferences are their own instructions: follow them unless the content plainly "
     "contradicts them. "
     "Start the answer with the reasoning field: what the content is, who was paid and what paid them, where the "
-    "total is, how you know the currency, and why the category and any tag fit, naming any records you relied on."
+    "total is, how you know the currency, and why the category, any tag and duplicateOf fit, naming any records "
+    "you relied on."
 )
 
 CLOSING = ("Now give the final answer as a single JSON object and nothing else. "
@@ -44,8 +55,8 @@ CLOSING = ("Now give the final answer as a single JSON object and nothing else. 
 FIELDS = [
     ("reasoning", "string", "Think step by step before the other fields, in two or three short sentences: what "
      "kind of content this is, who was paid (and, if shown, what card, bank or app paid them — that is not the "
-     "merchant), which line holds the grand total, the currency evidence, why the category and any tag fit, and "
-     "which past records you relied on."),
+     "merchant), which line holds the grand total, the currency evidence, why the category and any tag fit, whether "
+     "this duplicates a saved ledger record, and which past records you relied on."),
     ("isSpending", "boolean", "True only if the content genuinely describes money being spent (a receipt, order "
      "confirmation, bill or purchase). False for refunds, money received, codes, deliveries and anything else."),
     ("merchant", "string", "The shop, restaurant, company or person that was paid — the counterparty. Never the "
@@ -61,7 +72,7 @@ FIELDS = [
      "standing preference says what to do instead, which wins."),
     ("purchaseDate", "string", "Purchase date in yyyy-MM-dd format if it appears in the content, resolving a "
      "missing year or a relative day from today's date; otherwise an empty string. Never invent a date."),
-    ("purchaseTime", "string", "Purchase time in 24-hour HH:mm format if present, otherwise an empty string."),
+    ("purchaseTime", "string", "Purchase time in 24-hour HH:mm format if present in the content, otherwise an empty string."),
     ("category", "string", "The user's existing category this purchase belongs in, copied EXACTLY as listed. "
      "When past purchases at this merchant are known, the items decide: pick the category of the past purchase "
      "most like this one. Empty string when none of the existing categories genuinely fits; never force a poor "
@@ -74,6 +85,9 @@ FIELDS = [
     ("proposedTag", "string", "A short name for a NEW tag only when this purchase clearly starts a distinct trip, "
      "event or project the user has no tag for yet, e.g. \"Japan Trip\". Empty string otherwise — never for "
      "ordinary spending, and never one that restates the category."),
+    ("duplicateOf", "string", "The exact id of the saved record in the user's ledger when this content is a "
+     "second copy of that same payment (for example, a bank notification for a receipt already recorded, or a "
+     "receipt scanned after the bank notice). Empty string whenever this is a new or separate purchase."),
     ("note", "string", "A short one-line note summarizing what was bought, e.g. \"Groceries: milk, bread, eggs\"."),
     ("confidence", "number", "Your overall confidence in this record from 0.0 to 1.0. Use below 0.6 when the "
      "total, merchant or category is uncertain."),
@@ -92,6 +106,7 @@ FIELD_SHAPES = {
     "proposedCategory": {"maxLength": 40},
     "tags": {"maxItems": 3, "items": {"type": "string", "maxLength": 40}},
     "proposedTag": {"maxLength": 40},
+    "duplicateOf": {"maxLength": 60},
     "note": {"maxLength": 160},
     "confidence": {"minimum": 0, "maximum": 1},
 }
@@ -124,14 +139,16 @@ TOOL_DEFINITIONS = [
               "do arithmetic in your head.",
               [("expression", "Plain numbers with dot decimals and + - * / ( ) only. No currency symbols, no "
                 "thousands separators, e.g. \"12.99 + 3.10 - 2.00\".")], ["expression"]),
-    _function("queryRecords", "Looks up the user's past spending records by conditions, all optional but at least "
-              "one: merchant, category and tag match loosely; amount is exact; dates are yyyy-MM-dd. Answers with "
-              "the matching records grouped by merchant and category: counts, amounts, how regularly they recur, "
-              "latest dates. Use it for a notice that prints only an amount, a web address or a reference.",
-              [("merchant", "A merchant name, matched loosely."),
+    _function("queryRecords", "Looks up the user's past spending records by id or by conditions (at least one): "
+              "id reads one saved record's full details and original text; merchant, category and tag match loosely; "
+              "amount is exact; dates are yyyy-MM-dd. Answers with matching records grouped by merchant and category "
+              "plus the latest individual matching records with their ids. Use it to inspect a possible duplicate by "
+              "id, or for a notice that prints only an amount, a web address or a reference.",
+              [("id", "A saved record's exact id to read its full details and original saved text."),
+               ("merchant", "A merchant name, matched loosely."),
                ("category", "A category title, matched loosely."),
                ("tag", "A tag name, matched loosely."),
-               ("text", "A word from the content to find in past merchants, notes and receipts."),
+               ("text", "A word or number from the content to find in past merchants, notes and receipts."),
                ("amount", "An exact amount as a plain decimal, e.g. \"27.99\"."),
                ("minAmount", "The smallest amount, as a plain decimal."),
                ("maxAmount", "The largest amount, as a plain decimal."),
@@ -144,10 +161,11 @@ TOOL_DEFINITIONS = [
               [("pattern", "Part of a category title, or empty for all.")], ["pattern"]),
     _function("queryMerchants", "Finds merchants in the user's records by a loose, OCR-tolerant match on the name "
               "— \"TESCO STORES 3297\" finds \"Tesco\". Answers with the name as the user spells it, how often they "
-              "buy there, the categories they file it under, amounts, the cards used and the last date.",
+              "buy there, the categories they file it under and the latest one, tags, amounts, the cards used, the "
+              "last date, and the latest individual records there.",
               [("pattern", "The merchant name as printed in the content, or part of it.")], ["pattern"]),
     _function("queryTags", "Finds the user's tags by a loose match on the name; an empty pattern lists them all. "
-              "Answers with each tag's exact name, whether it is an event (with its dates) or standing, and the "
+              "Answers with each tag's exact name, how many records carry it, its first and last dates, and the "
               "merchants and categories under it.",
               [("pattern", "Part of a tag name, or empty for all.")], ["pattern"]),
     _function("memory", "Reads or edits your memory, the notes you keep across sessions (at most 1,000 "
@@ -162,7 +180,33 @@ TOOL_DEFINITIONS = [
 TOOL_NAMES = [definition["function"]["name"] for definition in TOOL_DEFINITIONS]
 
 
-def assemble_prompt(today, local_currency, categories, tags, preferences, memory, content):
+def format_record(record, include_merchant=True):
+    when = " ".join(p for p in (record.date, record.time) if p) or "undated"
+    parts = [f"[{record.id}] {when}"]
+    if include_merchant:
+        parts.append(record.merchant or "(no merchant)")
+    parts.append(money(record.amount_minor, record.currency or "XXX"))
+    if record.payment_instrument:
+        parts.append(f"paid with {record.payment_instrument}")
+    if record.category:
+        parts.append(record.category)
+    if record.tags:
+        parts.append(f"tagged {', '.join(record.tags)}")
+    note = " ".join((record.note or "").replace('"', "'").split())
+    if note:
+        shown = note if len(note) <= NOTE_PREVIEW_LIMIT else note[:NOTE_PREVIEW_LIMIT] + "…"
+        parts.append(f'"{shown}"')
+    return " | ".join(parts)
+
+
+def recent_records_for_prompt(records, limit=RECENT_RECORDS_LIMIT):
+    ordered = sorted(enumerate(records),
+                     key=lambda pair: (pair[1].date if DAY.match(pair[1].date or "") else "", pair[0]),
+                     reverse=True)
+    return [record for _, record in ordered[:limit]]
+
+
+def assemble_prompt(today, local_currency, categories, tags, preferences, memory, content, recent_records=()):
     prompt = f"Today's date: {today}\nThe user's local currency: {local_currency}\n\n"
     if categories:
         prompt += "The user's categories:\n" + "\n".join(f"- {c}" for c in categories) + "\n\n"
@@ -173,6 +217,10 @@ def assemble_prompt(today, local_currency, categories, tags, preferences, memory
     if preferences:
         prompt += ("The user's standing preferences — follow these rules:\n"
                    + "\n".join(f"- {p}" for p in preferences) + "\n\n")
+    if recent_records:
+        shown = recent_records_for_prompt(recent_records)
+        prompt += ("Recent records in the ledger (newest first; pass id to queryRecords to read a record's saved text):\n"
+                   + "\n".join(f"- {format_record(r)}" for r in shown) + "\n\n")
     if memory.strip():
         prompt += f'Your memory (notes you wrote for yourself):\n"""\n{memory.strip()}\n"""\n\n'
     else:
@@ -183,7 +231,8 @@ def assemble_prompt(today, local_currency, categories, tags, preferences, memory
 
 def contract_fingerprint():
     blob = json.dumps({"instructions": INSTRUCTIONS, "closing": CLOSING, "schema": answer_schema(),
-                       "tools": TOOL_DEFINITIONS}, sort_keys=True, ensure_ascii=False)
+                       "tools": TOOL_DEFINITIONS, "recent_records_limit": RECENT_RECORDS_LIMIT},
+                      sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 
 
@@ -202,6 +251,7 @@ class RecordDraft:
     proposed_category: str = ""
     tags: list = field(default_factory=list)
     proposed_tag: str = ""
+    duplicate_of: str = ""
     note: str = ""
     confidence: float = 0.0
     problems: list = field(default_factory=list)
@@ -279,6 +329,7 @@ def decode_draft(text):
         proposed_category=_text(obj.get("proposedCategory")),
         tags=_names(obj.get("tags")),
         proposed_tag=_text(obj.get("proposedTag")),
+        duplicate_of=_text(obj.get("duplicateOf")),
         note=_text(obj.get("note")),
         confidence=_confidence(obj.get("confidence")),
     )

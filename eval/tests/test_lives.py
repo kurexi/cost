@@ -319,12 +319,6 @@ class LifeTests(unittest.TestCase):
         self.assertTrue(filed)
         self.assertEqual(summary["wrong_records"], len(filed))
 
-    def test_a_possible_duplicate_is_never_filed_without_asking(self):
-        _, events, (rows, _, _) = self.run_one(4, OracleBackend, auto_file=True)
-        flagged = [r for r in rows if r["possibleDuplicates"]]
-        self.assertTrue([r for r in flagged if r["duplicateOf"] in r["possibleDuplicates"]])
-        self.assertNotIn("filed_without_review", {r["review"]["outcome"] for r in flagged})
-
     def test_a_late_review_never_rejects_what_was_right_when_drafted(self):
         for lag in (0, 3, 10):
             for index in (0, 3, 4):
@@ -383,18 +377,13 @@ class LifeTests(unittest.TestCase):
         self.assertEqual([note in prompt for prompt in prompts], [False, True, True])
 
     def test_would_file_wrong_is_what_filing_without_asking_files_wrong(self):
-        misreading = Scripted(wrong_amount)
-        for backend in (OracleBackend, SilentBackend, misreading):
+        for backend in (OracleBackend, SilentBackend, Scripted(wrong_amount)):
             for index in (1, 4):
                 _, _, (reviewed, _, _) = self.run_one(index, backend)
                 _, _, (filed, _, summary) = self.run_one(index, backend, auto_file=True)
                 would = [r["id"] for r in reviewed if life_grade.session_measures(r)["would_file_wrong"]]
-                wrong = [r["id"] for r in filed if life_grade.session_measures(r)["filed_wrong"]]
-                flags_differ = {a["id"] for a, b in zip(reviewed, filed)
-                                if bool(a["possibleDuplicates"]) != bool(b["possibleDuplicates"])}
-                self.assertLessEqual(set(would) ^ set(wrong), flags_differ)
-                self.assertLessEqual(len(flags_differ), 0 if backend is not misreading else 3)
-                self.assertEqual(summary["wrong_records"], len(wrong))
+                self.assertEqual(would, [r["id"] for r in filed if life_grade.session_measures(r)["filed_wrong"]])
+                self.assertEqual(summary["wrong_records"], len(would))
 
     def test_a_trip_tag_is_required_on_every_day_of_the_trip(self):
         def untagged(answer, case):
@@ -428,13 +417,13 @@ class ReviewerTests(unittest.TestCase):
         return next(e for e in self.life if e["gold"]["isSpending"] and not e["intent"]["duplicateOf"])
 
     def draft(self, event, **changes):
-        answer = gold_answer(resolve(event, self.state))
+        answer = gold_answer(resolve(event, self.state, self.ledger))
         draft = {"is_spending": answer["isSpending"], "merchant": answer["merchant"],
                  "payment_instrument": answer["paymentInstrument"],
                  "amount_minor": event["gold"]["amountMinorUnits"], "currency": answer["currencyCode"],
                  "date": answer["purchaseDate"], "time": answer["purchaseTime"], "category": answer["category"],
                  "proposed_category": answer["proposedCategory"], "tags": answer["tags"], "proposed_tag": "",
-                 "note": answer["note"], "confidence": 1.0}
+                 "duplicate_of": answer["duplicateOf"], "note": answer["note"], "confidence": 1.0}
         draft.update(changes)
         return draft
 
@@ -443,13 +432,22 @@ class ReviewerTests(unittest.TestCase):
                 "would_approve": True}
 
     def reviewed(self, event, draft, **settings):
-        case = resolve(event, self.state)
+        case = resolve(event, self.state, self.ledger)
         scores = score_case(case, {"status": "needs_review", "draft": draft},
                             user_view(self.state, self.ledger, event["day"]))
         reviewer = Reviewer(self.state, self.ledger, ReviewSettings(**settings))
         reviewer.after_session(event, case, draft, scores)
         reviewer.review_due(event["index"])
         return scores, self.state.outcomes[event["id"]]
+
+    def test_a_flagged_duplicate_is_held_for_review_and_never_auto_filed(self):
+        events, users = lives.build(seed=31, bands=BANDS)
+        user, life = life_of(events, users, 4)
+        rows, _, summary = run_life(user, life, OracleBackend, SETTINGS, ReviewSettings(auto_file=True))
+        dups = [r for r in rows if r["duplicateOf"]]
+        self.assertTrue(dups)
+        self.assertEqual({r["review"]["outcome"] for r in dups}, {"duplicate_removed"})
+        self.assertEqual((summary["wrong_records"], summary["duplicate_records"]), (0, 0))
 
     def know(self, key, title):
         self.state.titles[key] = title
@@ -511,7 +509,7 @@ class ReviewerTests(unittest.TestCase):
         reviewer = Reviewer(self.state, self.ledger, ReviewSettings(lag=5, auto_file=True))
         unsure = {**self.scores(True), "would_approve": False}
         reviewer.after_session(event, None, self.draft(event, confidence=0.1), unsure)
-        reviewer.after_session(copy, None, self.draft(copy, proposed_category=""), self.scores(True))
+        reviewer.after_session(copy, None, self.draft(copy, proposed_category="", duplicate_of=""), self.scores(True))
         reviewer.review_all(copy["index"])
         self.assertEqual(len(self.ledger.records()), 2)
         self.assertEqual((self.state.wrong, self.state.duplicates), ({copy["id"]}, {copy["id"]}))
@@ -701,6 +699,8 @@ class CheckTests(unittest.TestCase):
             self.assertTrue(set(case["gold"]["tags"]) <= set(state["tags"]))
         for case, _ in self.with_check("check_new_category"):
             self.assertEqual(case["gold"]["category"], "")
+        for case, state in self.with_check("check_duplicate"):
+            self.assertIn(case["gold"]["duplicateOf"], {r["id"] for r in state["records"]})
 
     def test_right_answers_are_right_on_the_frozen_ledger(self):
         for case in self.cases:

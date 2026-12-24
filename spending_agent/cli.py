@@ -4,7 +4,6 @@ import os
 import sys
 import uuid
 
-from . import duplicates
 from .backend import ChatBackend
 from .ledger import SOURCES, Ledger, Record
 from .money import decimal_string, minor_units
@@ -47,8 +46,6 @@ def process(arguments):
     result = run_session(ledger, content, backend, config)
     print(f"session   {result.session_id}\nstatus    {result.status}\nreason    {result.reason}\n")
     print(describe_draft(result.draft))
-    for match in result.possible_duplicates:
-        print(f"already recorded?  {duplicates.describe(match)}")
     print(f"\nTranscript: {os.path.join(ledger.folder, 'sessions', result.session_id + '.json')}")
 
 
@@ -69,7 +66,7 @@ def review(arguments):
                   if row["amount_minor"].isdigit() else "?")
         print(f"{row['created_at']}  {row['session']}  {row['status']:<18} {row['merchant'] or '—':<24} "
               f"{amount:<14} {row['category'] or row['proposed_category'] or '—'}"
-              + (f"  already recorded? {row['possible_duplicates']}" if row["possible_duplicates"] else ""))
+              + (f"  duplicate of {row['duplicate_of']}" if row.get("duplicate_of") else ""))
 
 
 def parser():

@@ -6,7 +6,7 @@ from locales import CATEGORY_NAMES, CATEGORY_TITLES
 
 from spending_agent.ledger import Record
 
-FILED_FIELDS = [name for name in ALL if name not in ("category", "proposed_tag")]
+FILED_FIELDS = [name for name in ALL if name not in ("category", "proposed_tag", "duplicate")]
 
 
 @dataclass
@@ -29,7 +29,18 @@ class LifeState:
     outcomes: dict = field(default_factory=dict)
 
 
-def resolve(event, state):
+def existing_duplicate(event, state, ledger=None):
+    original = event["intent"]["duplicateOf"]
+    if not original or not event["gold"]["isSpending"]:
+        return ""
+    if original in state.payments:
+        return state.payments[original]
+    if ledger is not None:
+        return original if any(r.id == original for r in ledger.records()) else ""
+    return "" if state.outcomes else original
+
+
+def resolve(event, state, ledger=None):
     gold = dict(event["gold"])
     intent = event["intent"]
     language = state.user["language"]
@@ -44,9 +55,10 @@ def resolve(event, state):
         tag = intent["tag"]
         gold["tags"] = [state.tags[tag]] if tag in state.tags else []
         gold["proposedTagMode"] = "optional" if tag and tag not in state.tags else "none"
+        gold["duplicateOf"] = existing_duplicate(event, state, ledger)
     else:
         gold.update({"category": "", "categoryAccepted": [], "proposedCategory": "", "proposalAccepted": [],
-                     "tags": [], "proposedTagMode": "none"})
+                     "tags": [], "proposedTagMode": "none", "duplicateOf": ""})
     return {"id": event["id"], "user": event["user"], "language": event["language"],
             "homeLocale": event["homeLocale"], "style": event["style"], "traits": event["traits"],
             "today": event["today"], "content": event["content"],
@@ -82,9 +94,8 @@ class Reviewer:
     def user(self):
         return self.state.user
 
-    def after_session(self, event, case, draft, scores, possible_duplicates=()):
-        confident = bool(draft and draft["is_spending"]) and self.needs_no_look(draft, scores) \
-            and not possible_duplicates
+    def after_session(self, event, case, draft, scores):
+        confident = bool(draft and draft["is_spending"]) and self.needs_no_look(draft, scores)
         right = confident and self.right_to_file(event, scores)
         self.state.outcomes[event["id"]] = {"would_auto_file": confident, "would_file_wrong": confident and not right}
         if confident and self.settings.auto_file:
@@ -94,7 +105,7 @@ class Reviewer:
             self.settle(event, "filed_without_review", right=right)
             return
         pending = None
-        if draft and draft["is_spending"] and self.settings.lag > 0:
+        if draft and draft["is_spending"] and not draft.get("duplicate_of") and self.settings.lag > 0:
             pending = self.from_draft(event, draft, draft["category"], list(draft["tags"]), "agent")
             self.ledger.append_record(pending)
         self.queue.append({"event": event, "case": case, "draft": draft, "scores": scores,
@@ -107,7 +118,8 @@ class Reviewer:
 
     def needs_no_look(self, draft, scores):
         return (scores is not None and scores["would_approve"]
-                and not draft["proposed_category"] and not draft["proposed_tag"])
+                and not draft["proposed_category"] and not draft["proposed_tag"]
+                and not draft.get("duplicate_of"))
 
     def right_to_file(self, event, scores):
         return bool(event["gold"]["isSpending"] and scores["record_all"] and not self.has_record(event))
@@ -287,7 +299,8 @@ class Reviewer:
                  "time": (draft["time"], record.time),
                  "payment_instrument": (draft["payment_instrument"], record.payment_instrument),
                  "category": (category, record.category),
-                 "tags": (sorted(tags), sorted(record.tags))}
+                 "tags": (sorted(tags), sorted(record.tags)),
+                 "duplicate_of": (draft.get("duplicate_of", ""), "")}
         return {name: [before, after] for name, (before, after) in pairs.items() if before != after}
 
     def file(self, event, record, pending, right):

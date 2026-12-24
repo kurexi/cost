@@ -25,6 +25,7 @@ CHECKS = {
     "check_new_category": ("category", "no category fits: a new one has to be proposed"),
     "check_no_total": ("amount", "the total isn't printed"),
     "check_vague_bill": ("merchant", "a bill notice that doesn't name the provider"),
+    "check_duplicate": ("duplicate", "a second copy of a payment already in the ledger"),
     "check_ordinary": ("record_all", "none of the above, to see what else goes wrong"),
 }
 DEFAULT_PER_CHECK = 60
@@ -36,7 +37,7 @@ def checks_for(event, case, view, records):
     if not gold["isSpending"]:
         return ["check_ordinary"]
     if event["intent"]["duplicateOf"]:
-        return []
+        return ["check_duplicate"] if gold.get("duplicateOf") else []
     known = [r for r in records if matching.key(r.merchant) == matching.key(gold["merchant"])]
     found = []
     if "drifted" in traits:

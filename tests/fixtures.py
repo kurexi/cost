@@ -42,7 +42,7 @@ def answer_text(**fields):
     draft = {"reasoning": "A till receipt from Tesco.", "isSpending": True, "merchant": "Tesco",
              "paymentInstrument": "", "totalAmount": "12.40", "currencyCode": "GBP", "purchaseDate": "2026-11-17",
              "purchaseTime": "", "category": "Groceries", "proposedCategory": "", "tags": [], "proposedTag": "",
-             "note": "Groceries: milk", "confidence": 0.9}
+             "duplicateOf": "", "note": "Groceries: milk", "confidence": 0.9}
     draft.update(fields)
     return json.dumps(draft)
 

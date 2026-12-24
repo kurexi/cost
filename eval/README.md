@@ -697,23 +697,12 @@ bootstrapped by user.
 sessions run one after another. `life_checks.py make` replays a suite of
 lives with the right answers and freezes the ledger just before the sessions
 that matter: a category change, a trip or work tag, a category that doesn't
-exist yet, a receipt with no printed total, a vague bill, and a sample of
-ordinary ones. The result is a normal suite with one user per case (381
-cases, fingerprint `b9fa913e93b6f140`, 25 MB, git-ignored), so `run.py` runs
-it in parallel. `life_checks.py report` scores each check on its own field.
-`teacher_check.ipynb` runs the teacher and the trained 0.8B on it. It
-measures only: choose instructions and training data on other lives.
-
-**Possible duplicates.** After the model answers, `spending_agent/duplicates.py`
-compares the draft with every saved record and names up to three that may be
-the same payment. It adds up evidence (amount, merchant, date, time, card,
-and whether one is a receipt and the other a bank notice), and a detail that
-is missing counts as unknown, not as different. A receipt that prints no date
-is drafted with the day it was scanned, so that date is not used as evidence
-unless the content prints it. The model never sees the result and the
-contract doesn't change. A draft with a possible duplicate is always
-reviewed, also with `--auto-file`. `life_grade.py` prints the share of second
-copies flagged and of other sessions flagged by mistake.
+exist yet, a receipt with no printed total, a vague bill, a second copy of a
+payment, and a sample of ordinary ones. The result is a normal suite with one
+user per case (441 cases, fingerprint `bde5142b879a1bae`, git-ignored), so
+`run.py` runs it in parallel. `life_checks.py report` scores each check on its
+own field. `teacher_check.ipynb` runs the teacher and the trained 0.8B on it.
+It measures only: choose instructions and training data on other lives.
 
 In `agentic-life` the second copy is always the bank's notice. For receipts
 that arrive after it, some with no date, generate lives with
@@ -721,14 +710,15 @@ that arrive after it, some with no date, generate lives with
 days later (trait `late_receipt`).
 
 `would_file_wrong` is what `--auto-file` would have filed wrong, by the
-reviewer's own rule, and it counts a confident second copy of a payment.
-Today's contract has no way to say "already recorded", so the gold answer
-to a second copy is still to draft it. With `--auto-file` only the second
-copies the finder misses are filed. A misread amount can hide a second copy
-in one mode and not the other, because the finder compares it with the
-amounts in that run's ledger. A model that answers "not spending" instead loses
+reviewer's own rule, and it counts a confident unflagged second copy of a
+payment. The contract's `duplicateOf` field names the saved record a second
+copy duplicates; any draft with `duplicateOf` set is held for review under
+`--auto-file` rather than filed as a second record, so the oracle backend
+scores 1.0 on `record_all` and files 0 duplicate records even with
+`--auto-file`. A model that answers "not spending" instead loses
 `record_core` there but files nothing wrong. Read duplicates from
-`duplicate_drafted` and `duplicate_filed`, not from the record scores.
+`duplicate_drafted`, `duplicate_caught`, `false_duplicate` and
+`duplicate_filed`, not from the record scores.
 
 ## Tests
 

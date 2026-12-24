@@ -155,10 +155,10 @@ user's past records.
 
 | tool | what it answers | calls a session |
 |---|---|---|
-| `queryMerchants` | a merchant as the user spells it, matched loosely enough for OCR ("TESCO STORES 3297" finds "Tesco"): how often they buy there, the categories they file it under and the latest one, tags, amounts, cards, the last date | 3 |
-| `queryRecords` | past records by merchant, category, tag, a word, an amount or dates, grouped with counts, amounts and how regularly they recur | 4 |
+| `queryMerchants` | a merchant as the user spells it, matched loosely enough for OCR ("TESCO STORES 3297" finds "Tesco"): how often they buy there, the categories they file it under and the latest one, tags, amounts, cards, the last date, and the latest records there | 3 |
+| `queryRecords` | past records by id (full details and saved text) or by merchant, category, tag, a word or number, an amount or dates, grouped with counts, amounts and latest individual records | 4 |
 | `queryCategories` | the user's categories by title, with the merchants and amounts under each | 3 |
-| `queryTags` | the user's tags, whether each is an event (with its dates) or standing, and what is under it | 3 |
+| `queryTags` | the user's tags, how many records carry each, its first and last dates, and what is under it | 3 |
 | `calculator` | one arithmetic expression, so the model never adds amounts in its head | 8 |
 | `memory` | the agent's own notes, kept across sessions (at most 1,000 characters) | 2 reads, 1 edit |
 

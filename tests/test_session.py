@@ -71,7 +71,16 @@ class SessionTests(unittest.TestCase):
         self.ledger.write_memory("Monzo is a card.", "earlier")
         backend = ScriptedBackend()
         run_session(self.ledger, CONTENT, backend, config())
-        self.assertIn("Monzo is a card.", backend.requests[0][1][1]["content"])
+        prompt = backend.requests[0][1][1]["content"]
+        self.assertIn("Monzo is a card.", prompt)
+        self.assertIn("Recent records in the ledger", prompt)
+        self.assertIn("[r4]", prompt)
+
+    def test_duplicate_of_is_written_to_review(self):
+        backend = ScriptedBackend(answer=answer_text(duplicateOf="[r1]"))
+        result = run_session(self.ledger, CONTENT, backend, config())
+        self.assertEqual(result.draft.duplicate_of, "r1")
+        self.assertEqual(self.ledger.review()[0]["duplicate_of"], "r1")
 
     def test_refused_memory_edit_keeps_the_chance_for_a_valid_one(self):
         backend = ScriptedBackend([
@@ -135,6 +144,12 @@ class SettleTests(unittest.TestCase):
     def test_tags(self):
         settled = settle(RecordDraft(tags=["japan trip", "Paris Trip", "Nope"]), self.snapshot)
         self.assertEqual((settled.tags, settled.proposed_tag), (["Japan Trip"], "Paris Trip"))
+
+    def test_duplicate_of_normalizes_or_clears_unknown(self):
+        self.assertEqual(settle(RecordDraft(duplicate_of="[R1]"), self.snapshot).duplicate_of, "r1")
+        unknown = settle(RecordDraft(duplicate_of="missing"), self.snapshot)
+        self.assertEqual(unknown.duplicate_of, "")
+        self.assertTrue(any("duplicateOf" in p for p in unknown.problems))
 
 
 class CompactionTests(unittest.TestCase):

@@ -55,7 +55,7 @@ def run_life(user, events, make_backend, settings, review, keep_folder=None, bef
         reviewer = Reviewer(state, ledger, review)
         rows, transcripts = [], []
         for event in events:
-            case = resolve(event, state)
+            case = resolve(event, state, ledger)
             view = user_view(state, ledger, event["day"])
             if before_session:
                 before_session(event, case, view, ledger)
@@ -74,8 +74,7 @@ def run_life(user, events, make_backend, settings, review, keep_folder=None, bef
             row["scores"] = scores
             row["gold"] = case["gold"]
             row["duplicateOf"] = event["intent"]["duplicateOf"]
-            row["possibleDuplicates"] = [match["record"] for match in transcript["possible_duplicates"]]
-            reviewer.after_session(event, case, transcript["draft"], scores, row["possibleDuplicates"])
+            reviewer.after_session(event, case, transcript["draft"], scores)
             reviewer.review_due(event["index"])
             rows.append(row)
             transcripts.append({"id": event["id"], **transcript})

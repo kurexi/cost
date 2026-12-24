@@ -45,7 +45,8 @@ def answer_for(case, confidence=0.9, **changes):
               "totalAmount": gold["amountMinorUnits"] / 100, "currencyCode": gold["currencyCode"],
               "purchaseDate": gold["purchaseDate"], "purchaseTime": gold["purchaseTime"],
               "category": (gold["categoryAccepted"] or [""])[0], "proposedCategory": gold["proposedCategory"],
-              "tags": gold["tags"], "proposedTag": "", "note": "", "confidence": confidence}
+              "tags": gold["tags"], "proposedTag": "", "duplicateOf": gold.get("duplicateOf", ""),
+              "note": "", "confidence": confidence}
     return {**answer, **changes}
 
 

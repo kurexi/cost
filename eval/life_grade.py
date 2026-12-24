@@ -11,7 +11,8 @@ from suite import read_jsonl
 
 STAGE_NAMES = [name for _, name in STAGES]
 RATES = ("record_core", "record_all", "proposal_wording", "filed_wrong", "would_file_wrong", "duplicate_filed",
-         "duplicate_drafted", "duplicate_flagged", "false_duplicate_flag", "missed", "unreviewed", "corrected", "category_accepted", "category_rejected", "failed")
+         "duplicate_drafted", "duplicate_caught", "false_duplicate", "missed", "unreviewed", "corrected",
+         "category_accepted", "category_rejected", "failed")
 COSTS = ("tool_call_count", "wasted_calls", "memory_edits", "completion_tokens", "prompt_tokens", "seconds")
 COMPARED = ("record_core", "record_all", "filed_wrong", "would_file_wrong", "duplicate_filed", "missed", "failed",
             "tool_call_count", "completion_tokens", "seconds")
@@ -21,7 +22,8 @@ def session_measures(row):
     scores = row["scores"] or {}
     review = row.get("review") or {}
     outcome = review.get("outcome", "")
-    flagged = float(bool(row["possibleDuplicates"])) if "possibleDuplicates" in row else None
+    draft = row.get("draft") or {}
+    flagged = bool(draft.get("duplicate_of"))
     notes = Counter(note["kind"] for note in review.get("notes", []))
     return {
         "record_core": scores.get("record_core", 0.0), "record_all": scores.get("record_all", 0.0),
@@ -30,10 +32,10 @@ def session_measures(row):
                              or outcome == "filed_without_review" and not review.get("right")),
         "would_file_wrong": float(bool(review.get("would_file_wrong"))),
         "duplicate_filed": float(bool(review.get("duplicate"))),
-        "duplicate_drafted": float(bool(row.get("duplicateOf")) and bool(row.get("draft"))
-                                   and bool(row["draft"]["is_spending"])),
-        "duplicate_flagged": flagged if row.get("duplicateOf") else None,
-        "false_duplicate_flag": None if row.get("duplicateOf") else flagged,
+        "duplicate_drafted": float(bool(row.get("duplicateOf")) and bool(draft)
+                                   and bool(draft.get("is_spending")) and not flagged),
+        "duplicate_caught": scores.get("duplicate", 0.0) if row.get("duplicateOf") else None,
+        "false_duplicate": None if row.get("duplicateOf") else float(flagged),
         "missed": float(row["gold"]["isSpending"] and outcome in ("missed", "added_missing")),
         "unreviewed": float(outcome == "filed_without_review"),
         "corrected": float(outcome == "corrected"),
@@ -142,8 +144,8 @@ def print_summary(summary):
     print(f"failed {o['failed']:.3f}   memory edits {o['memory_edits']:.2f}   proposed categories: "
           f"{o['category_accepted']:.3f} accepted, {o['category_rejected']:.3f} rejected per session; "
           f"an accepted name in {shown(o['proposal_wording'])} of the sessions that needed one")
-    print(f"duplicates: {shown(o['duplicate_flagged'])} of second copies flagged, "
-          f"{shown(o['false_duplicate_flag'], 4)} of other sessions flagged by mistake")
+    print(f"duplicates: {shown(o['duplicate_caught'])} caught by duplicateOf, "
+          f"{shown(o['false_duplicate'], 4)} false duplicate flags")
     end = summary["end_of_life"]
     print(f"end of life: {end['records']} records, {end['wrong_records']} wrong ({end['wrong_share']:.1%}), "
           f"{end['duplicate_records']} duplicates; memory used in {end['memory_used']:.0%} of lives")

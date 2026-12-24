@@ -33,7 +33,35 @@ class QueryTests(unittest.TestCase):
         answer = tools.query_records(self.snapshot, {"merchant": "tesco"})
         self.assertIn("Tesco, filed under Groceries: 3 records", answer.message)
         self.assertIn("Tesco Cafe, filed under Coffee", answer.message)
-        self.assertIn("about weekly", answer.message)
+        self.assertNotIn("about weekly", answer.message)
+        self.assertIn("latest 2026-10-15, 2026-10-08, 2026-10-01", answer.message)
+        self.assertIn('Note: "Groceries: eggs"', answer.message)
+        self.assertIn("[r4] 2026-10-20 | Tesco Cafe", answer.message)
+        self.assertNotIn("[r4]", answer.evidence)
+
+    def test_records_by_id_shows_full_record_and_saved_text(self):
+        from spending_agent.ledger import Record
+        saved = Record(id="s012", date="2026-10-01", time="08:15", merchant="Costa",
+                       payment_instrument="Monzo", amount_minor=450, currency="GBP",
+                       category="Coffee", tags=["Work"], note="Flat white",
+                       content="Monzo alert: -£4.50 at COSTA", created_at="2026-10-02")
+        snapshot = Snapshot(records=[saved], categories=["Coffee"], tags=["Work"])
+        for query in ("s012", "[s012]"):
+            answer = tools.query_records(snapshot, {"id": query})
+            self.assertEqual(answer.summary, "record s012")
+            self.assertIn("Saved record [s012]", answer.message)
+            self.assertIn("2026-10-01 08:15 (recorded 2026-10-02)", answer.message)
+            self.assertIn("Monzo alert: -£4.50 at COSTA", answer.message)
+        missing = tools.query_records(snapshot, {"id": "nope"})
+        self.assertEqual(missing.summary, "no records")
+        self.assertIn('No record in the ledger has id "nope"', missing.message)
+
+    def test_records_by_short_or_cjk_text(self):
+        snapshot = Snapshot(records=[record("cjk", "2026-10-01", "ノルメストア", 253, note="牛乳", currency="JPY"),
+                                     record("ltd", "2026-10-02", "Tesco Ltd", 500, currency="GBP")],
+                            categories=[], tags=[])
+        self.assertIn("ノルメストア", tools.query_records(snapshot, {"text": "牛乳"}).message)
+        self.assertIn("Tesco Ltd", tools.query_records(snapshot, {"text": "Ltd"}).message)
 
     def test_records_show_tags(self):
         self.assertIn("tagged Health (2)", tools.query_records(self.snapshot, {"merchant": "PureGym"}).message)
@@ -55,12 +83,14 @@ class QueryTests(unittest.TestCase):
         self.assertIn("- Groceries: 5 records", answer.message)
 
     def test_categories_fuzzy(self):
-        self.assertIn("Groceries", tools.query_categories(self.snapshot, {"pattern": "grocery"}).message)
+        self.assertIn("Groceries", tools.query_categories(self.snapshot, {"pattern": "grocries"}).message)
 
     def test_merchants_show_filing_and_instrument(self):
         answer = tools.query_merchants(self.snapshot, {"pattern": "M&S"})
         self.assertIn("filed under Groceries (1)", answer.message)
         self.assertIn("paid with Monzo", answer.message)
+        self.assertIn("  [r5] 2026-09-12 | 8.99 GBP", answer.message)
+        self.assertNotIn("[r5]", answer.evidence)
 
     def merchant_line(self, *records):
         snapshot = Snapshot(records=list(records), categories=[], tags=[])
@@ -94,9 +124,12 @@ class QueryTests(unittest.TestCase):
 
     def test_tags_have_a_shape(self):
         answer = tools.query_tags(self.snapshot, {})
-        self.assertIn("Japan Trip: 2 records; an event, 2026-08-02 to 2026-08-05", answer.message)
-        self.assertIn("Health: 2 records; standing, since 2026-03-01", answer.message)
+        self.assertIn("Japan Trip: 2 records; first 2026-08-02, last 2026-08-05", answer.message)
+        self.assertIn("Health: 2 records; first 2026-03-01, last 2026-09-01", answer.message)
         self.assertIn("- Work: no records yet.", answer.message)
+        single = Snapshot(records=[record("t1", "2026-09-15", "Cafe", 300, tags=("Trip",))],
+                          categories=[], tags=["Trip"])
+        self.assertIn("Trip: 1 record; on 2026-09-15", tools.query_tags(single, {}).message)
 
     def test_bad_dates_never_raise(self):
         snapshot = Snapshot(records=[record("x", "someday", "Tesco", 100, "Groceries", tags=("Odd",))],

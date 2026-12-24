@@ -10,7 +10,7 @@ CATEGORY_FIELDS = ["title"]
 TAG_FIELDS = ["name", "note"]
 REVIEW_FIELDS = ["session", "created_at", "status", "reason", "is_spending", "merchant", "payment_instrument",
                  "amount_minor", "currency", "date", "time", "category", "proposed_category", "tags",
-                 "proposed_tag", "note", "confidence", "reasoning", "content", "possible_duplicates"]
+                 "proposed_tag", "duplicate_of", "note", "confidence", "reasoning", "content"]
 MEMORY_HISTORY_FIELDS = ["written_at", "session", "text"]
 
 SOURCES = ("manual", "agent", "agent_reviewed")
@@ -84,19 +84,6 @@ def _write_header(path, fields):
     if not os.path.exists(path):
         with open(path, "w", newline="", encoding="utf-8") as f:
             csv.DictWriter(f, fieldnames=fields).writeheader()
-
-
-def _add_new_columns(path, fields):
-    with open(path, newline="", encoding="utf-8") as f:
-        header = next(csv.reader(f), [])
-    if header == fields or header != fields[:len(header)]:
-        return
-    rows = _read(path, fields)
-    with open(path + ".tmp", "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(rows)
-    os.replace(path + ".tmp", path)
 
 
 def _append(path, fields, row):
@@ -188,8 +175,6 @@ class Ledger:
             _append(self.path("tags.csv"), TAG_FIELDS, {"name": clean, "note": note})
 
     def add_to_review(self, row):
-        _write_header(self.path("review.csv"), REVIEW_FIELDS)
-        _add_new_columns(self.path("review.csv"), REVIEW_FIELDS)
         _append(self.path("review.csv"), REVIEW_FIELDS, {"created_at": now_stamp(), **row})
 
     def review(self):

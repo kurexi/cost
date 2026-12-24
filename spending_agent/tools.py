@@ -5,18 +5,19 @@ from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from . import matching
+from .draft import format_record
 from .money import minor_units, money
 
 MAX_RECORD_GROUPS = 4
 MAX_DATES_PER_GROUP = 3
+MAX_INDIVIDUAL_RECORDS = 6
+LATEST_MERCHANT_RECORDS = 3
+SAVED_CONTENT_LIMIT = 1200
 MAX_MATCHES = 5
 MAX_LISTED = 30
 TOP_NAMES = 3
 QUOTE_LIMIT = 40
-MINIMUM_CADENCE_COUNT = 3
-EVENT_SPAN_DAYS = 45
 MEMORY_CHARACTER_LIMIT = 1000
-IGNORED_WORDS = frozenset({"www", "com", "http", "https", "the", "and", "ltd", "limited", "inc"})
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -148,17 +149,6 @@ def calculator(arguments):
     return ToolAnswer(line, f"= {result_string(value)}", line)
 
 
-def purchase_description(note):
-    text = (note or "").strip()
-    if ":" not in text:
-        return text
-    label, rest = text.split(":", 1)
-    rest = rest.strip()
-    if rest and len(label.split()) <= 3 and not any(c.isdigit() for c in label):
-        return rest
-    return text
-
-
 def common_spelling(names):
     counts = Counter(name for name in names if name)
     return min(counts.items(), key=lambda pair: (-pair[1], pair[0]))[0] if counts else ""
@@ -171,20 +161,6 @@ def day(text):
         return date.fromisoformat(text)
     except ValueError:
         return None
-
-
-def cadence(days):
-    ordered = sorted(d for d in (day(text) for text in days) if d)
-    if len(ordered) < MINIMUM_CADENCE_COUNT:
-        return ""
-    gaps = [(b - a).days for a, b in zip(ordered, ordered[1:])]
-    if all(6 <= g <= 8 for g in gaps):
-        return "about weekly"
-    if all(26 <= g <= 35 for g in gaps):
-        return "about monthly"
-    if all(350 <= g <= 380 for g in gaps):
-        return "about yearly"
-    return ""
 
 
 def _quoted(text):
@@ -229,18 +205,56 @@ def _latest_filing(records):
 
 
 def _words(text):
-    return [w for w in (matching.key(word) for word in matching.words(text))
-            if len(w) >= matching.MINIMUM_WORD_LENGTH and w not in IGNORED_WORDS]
+    return [w for w in (matching.key(word) for word in matching.words(text)) if w]
 
 
-RECORD_CONDITIONS = ("merchant", "category", "tag", "text", "amount", "minAmount", "maxAmount", "currency", "from", "to")
+def _clean_id(text):
+    return (text or "").strip().strip("[]").strip()
+
+
+def _newest_records(records, limit):
+    ordered = sorted(enumerate(records),
+                     key=lambda pair: (pair[1].date if day(pair[1].date) else "", pair[0]),
+                     reverse=True)
+    return [record for _, record in ordered[:limit]]
+
+
+def _full_record(record):
+    when = " ".join(p for p in (record.date, record.time) if p) or "undated"
+    recorded = (f" (recorded {record.created_at[:10]})"
+                if record.created_at and record.created_at[:10] != record.date else "")
+    lines = [f"Saved record [{record.id}] (already in the ledger, not this purchase):",
+             f"date: {when}{recorded}",
+             f"merchant: {record.merchant or '(no merchant)'}",
+             f"amount: {money(record.amount_minor, record.currency or 'XXX')}"]
+    if record.payment_instrument:
+        lines.append(f"paid with: {record.payment_instrument}")
+    if record.category:
+        lines.append(f"category: {record.category}")
+    if record.tags:
+        lines.append(f"tags: {', '.join(record.tags)}")
+    if (record.note or "").strip():
+        lines.append(f"note: {record.note.strip()}")
+    text = (record.content or "").strip()
+    if text:
+        clipped = text if len(text) <= SAVED_CONTENT_LIMIT else text[:SAVED_CONTENT_LIMIT] + "…"
+        lines.append(f'saved text:\n"""\n{clipped}\n"""')
+    else:
+        lines.append("saved text: (none)")
+    return "\n".join(lines)
+
+
+RECORD_CONDITIONS = ("id", "merchant", "category", "tag", "text", "amount", "minAmount", "maxAmount", "currency", "from", "to")
 
 
 def _record_filter(arguments):
     given = {name: _arg(arguments, name) for name in RECORD_CONDITIONS}
     given = {name: value for name, value in given.items() if value}
     if not given:
-        return None, "Give at least one condition: merchant, category, tag, text, amount, minAmount, maxAmount, currency, from or to."
+        return None, "Give at least one condition: id, merchant, category, tag, text, amount, minAmount, maxAmount, currency, from or to."
+    wanted_id = _clean_id(given.get("id", ""))
+    if "id" in given and not wanted_id:
+        return None, "Give id as a saved record's id."
     for name in ("from", "to"):
         if name in given and not DAY.match(given[name]):
             return None, f'Give {name} as a date like "2026-03-31".'
@@ -249,9 +263,11 @@ def _record_filter(arguments):
             return None, f'Give {name} as a plain decimal amount, e.g. "27.99".'
     text_words = _words(given.get("text", ""))
     if "text" in given and not text_words:
-        return None, "Give text as a word or name of at least three letters from the content."
+        return None, "Give text as a word or number from the content."
 
     def keep(record):
+        if wanted_id and record.id.casefold() != wanted_id.casefold():
+            return False
         if "merchant" in given and not matching.matches(given["merchant"], record.merchant):
             return False
         if "category" in given and not matching.matches(given["category"], record.category):
@@ -287,16 +303,13 @@ def _record_group_line(records):
     line = f"- {merchant}, " + (f"filed under {category}" if category else "not filed under a category")
     count = "1 record" if len(records) == 1 else f"{len(records)} records"
     line += f": {count}, {_amount_range(records)}"
-    rhythm = cadence([r.date for r in records if r.date])
-    if rhythm:
-        line += f", {rhythm}"
     dates = _latest(records)[:MAX_DATES_PER_GROUP]
     if dates:
         line += (" on " if len(records) == 1 else ", latest ") + ", ".join(dates)
     tags = _top([tag for r in records for tag in r.tags], counted=True)
     if tags:
         line += f", tagged {tags}"
-    note = next((purchase_description(r.note) for r in records if purchase_description(r.note)), "")
+    note = next(((r.note or "").strip() for r in records if (r.note or "").strip()), "")
     if note:
         line += f'. Note: "{_quoted(note)}"'
     return line + "."
@@ -307,6 +320,15 @@ def query_records(snapshot, arguments):
     if keep is None:
         return ToolAnswer(problem, "invalid query")
     found = [r for r in snapshot.records if keep(r)]
+    if _arg(arguments, "id"):
+        if not found:
+            wanted = _clean_id(_arg(arguments, "id"))
+            return ToolAnswer(f'No record in the ledger has id "{wanted}". Copy an id from recent records or a query result.',
+                              "no records")
+        shown = _newest_records(found, MAX_INDIVIDUAL_RECORDS)
+        first = shown[0]
+        return ToolAnswer("\n\n".join(_full_record(r) for r in shown), f"record {first.id}",
+                          f"[{first.id}] {first.merchant} {money(first.amount_minor, first.currency or 'XXX')}")
     if not found:
         return ToolAnswer("No records match. The user may not have recorded anything like this before — "
                           "don't try variations of the same query.", "no records")
@@ -319,8 +341,13 @@ def query_records(snapshot, arguments):
         lines.append(f"… and {len(ordered) - MAX_RECORD_GROUPS} more groups; add a condition to narrow it.")
     body = "\n".join(lines)
     count = "1 record matches" if len(found) == 1 else f"{len(found)} records match"
+    newest = _newest_records(found, MAX_INDIVIDUAL_RECORDS)
+    heading = ("Matching records (newest first; pass id to queryRecords to read saved text):"
+               if len(found) <= MAX_INDIVIDUAL_RECORDS
+               else f"Latest {MAX_INDIVIDUAL_RECORDS} matching records (pass id to queryRecords to read saved text):")
+    individual = "\n".join(f"- {format_record(r)}" for r in newest)
     return ToolAnswer(f"{count}, grouped by merchant and category, most first. They are past purchases, "
-                      f"not this one:\n{body}", count.split(" match")[0], body)
+                      f"not this one:\n{body}\n{heading}\n{individual}", count.split(" match")[0], body)
 
 
 def _category_line(title, records):
@@ -365,7 +392,8 @@ def query_merchants(snapshot, arguments):
     if not hits:
         return ToolAnswer(f'No merchant in the user\'s records matches "{pattern}". This may be a merchant '
                           "they haven't bought from before — don't try variations of the same name.", "no match")
-    lines = []
+    evidence_lines = []
+    message_blocks = []
     for name, _ in hits:
         group = spellings[name]
         count = "1 record" if len(group) == 1 else f"{len(group)} records"
@@ -379,10 +407,13 @@ def query_merchants(snapshot, arguments):
         paid = _top([r.payment_instrument for r in group])
         if paid:
             line += f"; paid with {paid}"
-        lines.append(line + f"{_last_seen(group)}.")
-    body = "\n".join(lines)
-    return ToolAnswer(f"Merchants in the user's records, best match first, spelled as the user records them:\n"
-                      f"{body}", f"{len(hits)} merchants", body)
+        summary_line = line + f"{_last_seen(group)}."
+        evidence_lines.append(summary_line)
+        recent = "\n".join(f"  {format_record(r, include_merchant=False)}"
+                           for r in _newest_records(group, LATEST_MERCHANT_RECORDS))
+        message_blocks.append(f"{summary_line}\n{recent}")
+    return ToolAnswer("Merchants in the user's records, best match first, spelled as the user records them:\n"
+                      + "\n".join(message_blocks), f"{len(hits)} merchants", "\n".join(evidence_lines))
 
 
 def _tag_line(name, records):
@@ -391,13 +422,13 @@ def _tag_line(name, records):
         return f"- {name}: no records yet."
     days = sorted(d for d in (day(r.date) for r in mine) if d)
     if not days:
-        shape = "undated"
-    elif (days[-1] - days[0]).days <= EVENT_SPAN_DAYS:
-        shape = f"an event, {days[0].isoformat()} to {days[-1].isoformat()}"
+        when = "undated"
+    elif days[0] == days[-1]:
+        when = f"on {days[0].isoformat()}"
     else:
-        shape = f"standing, since {days[0].isoformat()}, latest {days[-1].isoformat()}"
+        when = f"first {days[0].isoformat()}, last {days[-1].isoformat()}"
     count = "1 record" if len(mine) == 1 else f"{len(mine)} records"
-    line = f"- {name}: {count}; {shape}"
+    line = f"- {name}: {count}; {when}"
     merchants = _top([r.merchant for r in mine])
     if merchants:
         line += f"; merchants {merchants}"
