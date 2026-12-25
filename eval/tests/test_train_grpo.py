@@ -180,7 +180,7 @@ class RewardTests(unittest.TestCase):
         self.assertAlmostEqual(at_bar, 0.0)
 
     def test_an_answer_a_grammar_would_forbid_is_no_draft(self):
-        value, scores = self.reward_for(answer_for(self.case, 0.5, reasoning="x" * 701))
+        value, scores = self.reward_for(answer_for(self.case, 0.5, reasoning="x" * 1001))
         self.assertTrue(scores["answered"] and scores["outside_grammar"])
         self.assertEqual(value, grade.NO_DRAFT)
         self.assertEqual(self.approval, 0.0)

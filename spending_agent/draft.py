@@ -11,91 +11,54 @@ NOTE_PREVIEW_LIMIT = 40
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 INSTRUCTIONS = (
-    "You are the spending agent inside a personal expense tracking app: you help the user keep their spending "
-    "records. The user shares receipts (OCR text from screenshots or photos), order confirmations, bank "
-    "notifications and free-form notes, and from each you draft one spending record for them to keep. "
-    "Be precise with numbers: when a grand total is printed, copy it exactly. Receipt OCR reads the two columns "
-    "as separate lines, so the amount belonging to a label is often on the line just after it — a bare \"TOTAL:\" "
-    "line means the total is the amount printed below it. Only when no total is printed, add up the line items "
-    "(plus any tax) with the calculator — never do arithmetic in your head, and never add the total, subtotal or "
-    "payment lines into that sum. A price printed for comparison — an \"ORIGINAL PRICE\" or \"WAS\" price, an RRP, "
-    "a saving or a discount line — is not money paid. "
-    "A payment has two sides: the merchant is who was paid; the payment instrument is the card, bank, wallet or "
-    "app that paid them. A bank or card name is never the merchant, even when it is the largest text on a screen. "
-    "The user's records are your memory of what they have bought before. Use the query tools when the content "
-    "alone doesn't settle something: queryMerchants to see how the user names a shop and where they file it, "
-    "queryRecords when a notice prints only an amount, a web address or a reference, or to see whether the same "
-    "payment recurs, queryCategories to see what a category holds, queryTags to see what a tag covers. Tool "
-    "answers describe past records, never this purchase. Don't call a tool to re-check what the content already "
-    "shows, and stop after a few calls. "
-    "Category: pick the user's category this purchase belongs in and copy its title exactly; when none fits, "
-    "leave category empty and propose a new title — a proposal the user can accept is far better than a wrong "
-    "category. The same shop can be filed under different categories depending on what was bought. "
-    "Tags: most spending belongs under no tag. Put a purchase under one of the user's tags only when it plainly "
-    "belongs to that trip, event, project or purpose, and propose a new tag only when the content shows a "
-    "distinct trip, event or project beginning. "
-    "Before filing, check whether this payment is already in the ledger — recent records are shown in the prompt, "
-    "and queryMerchants or queryRecords can look further back or read a saved record's full text by id. When the "
-    "content is a second copy of a payment already in the ledger (such as a bank notification for a receipt already "
-    "recorded, or a late receipt for a bank debit already recorded), still draft the fields from this content and "
-    "set duplicateOf to that saved record's id; leave duplicateOf empty when it is a separate purchase. "
-    "Your memory is the notes you keep for yourself across sessions. Edit it with the memory tool when you learn "
-    "something that will help with future records: append a line, or replace a passage that turned out wrong. "
-    "Keep it short — it is limited to 1,000 characters — and never use it as a log of single purchases. "
-    "The user's standing preferences are their own instructions: follow them unless the content plainly "
-    "contradicts them. "
-    "Start the answer with the reasoning field: what the content is, who was paid and what paid them, where the "
-    "total is, how you know the currency, and why the category, any tag and duplicateOf fit, naming any records "
-    "you relied on."
+    "You are the user's personal accountant inside an expense tracking app. From each receipt, order "
+    "confirmation, bank notification or note the user shares, draft one spending record. "
+    "Treat the user's ledger and standing preferences as your guide to how they name merchants, categorize, "
+    "tag and reconcile their spending. Use the query tools when the content and recent records shown in the "
+    "prompt don't settle a field, and use the calculator whenever amounts must be added or adjusted — never do "
+    "arithmetic in your head. Tool outputs show past saved records, not this purchase. "
+    "A payment has two sides: the merchant is who was paid; the payment instrument is the card, bank, wallet "
+    "or app that paid them. "
+    "When no existing category fits, leave category empty and propose a new one rather than forcing a poor fit. "
+    "When the content is a second copy of a payment already in the ledger (such as a bank notice for a saved "
+    "receipt, or a receipt arriving after a saved bank debit), still draft the fields from this content and set "
+    "duplicateOf to that saved record's id. "
+    "Use memory only for short notes that will help in future sessions (at most 1,000 characters), never as a "
+    "log of individual purchases."
 )
 
 CLOSING = ("Now give the final answer as a single JSON object and nothing else. "
            "Fill the fields in the order they appear in the schema.")
 
 FIELDS = [
-    ("reasoning", "string", "Think step by step before the other fields, in two or three short sentences: what "
-     "kind of content this is, who was paid (and, if shown, what card, bank or app paid them — that is not the "
-     "merchant), which line holds the grand total, the currency evidence, why the category and any tag fit, whether "
-     "this duplicates a saved ledger record, and which past records you relied on."),
-    ("isSpending", "boolean", "True only if the content genuinely describes money being spent (a receipt, order "
-     "confirmation, bill or purchase). False for refunds, money received, codes, deliveries and anything else."),
-    ("merchant", "string", "The shop, restaurant, company or person that was paid — the counterparty. Never the "
-     "bank, card, wallet or payment app that paid them. Spell it as the user's records do when it is plainly the "
-     "same shop. Empty string if unknown."),
-    ("paymentInstrument", "string", "The card, bank, wallet or payment app the money left, when the content names "
-     "one — what paid, as opposed to who was paid. Empty string if none is shown."),
-    ("totalAmount", "number", "The final total amount paid, as a plain decimal number like 12.34, never negative. "
-     "Use the grand total including tax, not a line item."),
-    ("currencyCode", "string", "ISO 4217 currency code such as USD, GBP, EUR, JPY, CNY. Infer it from currency "
-     "symbols, the merchant's country or town, the language, or anything else in the content. Only when the "
-     "content carries no clue at all, fall back to the user's local currency given in the prompt — unless a "
-     "standing preference says what to do instead, which wins."),
-    ("purchaseDate", "string", "Purchase date in yyyy-MM-dd format if it appears in the content, resolving a "
-     "missing year or a relative day from today's date; otherwise an empty string. Never invent a date."),
-    ("purchaseTime", "string", "Purchase time in 24-hour HH:mm format if present in the content, otherwise an empty string."),
-    ("category", "string", "The user's existing category this purchase belongs in, copied EXACTLY as listed. "
-     "When past purchases at this merchant are known, the items decide: pick the category of the past purchase "
-     "most like this one. Empty string when none of the existing categories genuinely fits; never force a poor "
-     "fit."),
-    ("proposedCategory", "string", "Only when category is empty: a short new category title of one to three words "
-     "that this purchase belongs in, e.g. \"Pet Supplies\". Empty string whenever category is filled, and never "
-     "one that restates an existing category."),
-    ("tags", "array", "Names of the user's existing tags this purchase belongs under, copied EXACTLY. Usually "
-     "empty; sometimes one."),
-    ("proposedTag", "string", "A short name for a NEW tag only when this purchase clearly starts a distinct trip, "
-     "event or project the user has no tag for yet, e.g. \"Japan Trip\". Empty string otherwise — never for "
-     "ordinary spending, and never one that restates the category."),
-    ("duplicateOf", "string", "The exact id of the saved record in the user's ledger when this content is a "
-     "second copy of that same payment (for example, a bank notification for a receipt already recorded, or a "
-     "receipt scanned after the bank notice). Empty string whenever this is a new or separate purchase."),
-    ("note", "string", "A short one-line note summarizing what was bought, e.g. \"Groceries: milk, bread, eggs\"."),
-    ("confidence", "number", "Your overall confidence in this record from 0.0 to 1.0. Use below 0.6 when the "
-     "total, merchant or category is uncertain."),
+    ("reasoning", "string", "Step-by-step check in two or three short sentences before filling the other fields."),
+    ("isSpending", "boolean", "True only if the content describes money being spent; false for refunds, money "
+     "received, codes, shipping notices and other non-spending messages."),
+    ("merchant", "string", "Who was paid (the shop, company or person), never the bank, card, wallet or payment app. "
+     "Match the user's spelling when it is the same merchant; empty if unknown."),
+    ("paymentInstrument", "string", "The card, bank, wallet or payment app that paid, if shown; otherwise empty."),
+    ("totalAmount", "number", "The final total paid as a plain non-negative decimal like 12.34."),
+    ("currencyCode", "string", "ISO 4217 currency code (e.g. USD, GBP, EUR, JPY, CNY) from the content, or the user's "
+     "local currency when the content gives no clue, subject to standing preferences."),
+    ("purchaseDate", "string", "Purchase date as yyyy-MM-dd if shown or resolvable from today's date; otherwise empty."),
+    ("purchaseTime", "string", "Purchase time as 24-hour HH:mm if shown; otherwise empty."),
+    ("category", "string", "Exact title of the user's existing category this purchase belongs in, following how the "
+     "user files in their ledger; empty when none fits."),
+    ("proposedCategory", "string", "When category is empty, a short new category title (one to three words); empty "
+     "whenever category is filled."),
+    ("tags", "array", "Exact names of the user's existing tags that apply, following the user's ledger; empty when "
+     "none apply."),
+    ("proposedTag", "string", "A short new tag name only when the content starts a distinct new trip, event or "
+     "project with no tag yet; otherwise empty."),
+    ("duplicateOf", "string", "Exact id of the saved ledger record when this content is a second copy of that same "
+     "payment; empty for a new or separate purchase."),
+    ("note", "string", "Short one-line summary of what was bought."),
+    ("confidence", "number", "Overall confidence from 0.0 to 1.0 (below 0.6 when key fields are uncertain)."),
 ]
 
 
 FIELD_SHAPES = {
-    "reasoning": {"maxLength": 700},
+    "reasoning": {"maxLength": 1000},
     "merchant": {"maxLength": 80},
     "paymentInstrument": {"maxLength": 60},
     "totalAmount": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "string", "maxLength": 24}]},
@@ -195,7 +158,7 @@ def format_record(record, include_merchant=True):
     note = " ".join((record.note or "").replace('"', "'").split())
     if note:
         shown = note if len(note) <= NOTE_PREVIEW_LIMIT else note[:NOTE_PREVIEW_LIMIT] + "…"
-        parts.append(f'"{shown}"')
+        parts.append(f"note: {shown}")
     return " | ".join(parts)
 
 
