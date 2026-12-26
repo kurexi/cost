@@ -48,6 +48,26 @@ class MixTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             mix_suites.parse_part("train-a:some")
 
+    def test_writes_and_reloads_mixed_suite_without_memory_kind(self):
+        life_dir = os.path.join(self.root, "train-life")
+        life_cases, life_users, _ = nonspending.build(93, 1, 2, 0.5)
+        for user in life_users:
+            user.pop("memoryKind", None)
+            user["memory"] = ""
+        write_suite(life_dir, "train-life", life_cases, life_users, {})
+
+        cases, users, taken = mix_suites.mix([(self.a, 4), (life_dir, None)], 1)
+        out_dir = os.path.join(self.root, "train-mixed")
+        meta = write_suite(out_dir, "train-mixed", cases, users, {"parts": taken})
+        expected_empty = sum(1 for u in users if (u.get("memoryKind") or ("empty" if not u.get("memory") else "present")) == "empty")
+        self.assertEqual(meta["memory"]["empty"], expected_empty)
+        self.assertEqual(sum(meta["memory"].values()), len(users))
+
+        loaded_meta, loaded_cases, loaded_users = load_suite(out_dir)
+        self.assertEqual(loaded_meta["cases"], len(cases))
+        self.assertEqual(len(loaded_cases), len(cases))
+        self.assertEqual(set(loaded_users), {u["id"] for u in users})
+
 
 if __name__ == "__main__":
     unittest.main()
