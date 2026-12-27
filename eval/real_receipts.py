@@ -923,7 +923,7 @@ def write_suite(folder, name, cases, users, extra):
             "styles": dict(Counter(c["style"] for c in cases)),
             "traits": dict(Counter(t for c in cases for t in c["traits"]).most_common()),
             "currencies": dict(Counter(c["gold"]["currencyCode"] for c in cases)),
-            "memory": dict(Counter(u["memoryKind"] for u in users)), **extra}
+            "memory": dict(Counter(u.get("memoryKind") or ("empty" if not u.get("memory") else "present") for u in users)), **extra}
     with open(os.path.join(folder, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
     return meta

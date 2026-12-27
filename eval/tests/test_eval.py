@@ -147,6 +147,16 @@ class ScoreTests(unittest.TestCase):
         s = self.scores(case, is_spending=False)
         self.assertEqual((s["is_spending"], s["record_core"]), (0.0, 0.0))
 
+    def test_duplicate_field_grades_match_and_false_flag(self):
+        case = self.spending()
+        dup = {**case, "gold": {**case["gold"], "duplicateOf": "r1"}}
+        self.assertEqual(self.scores(dup, duplicate_of="r1")["duplicate"], 1.0)
+        missed = self.scores(dup, duplicate_of="")
+        self.assertEqual((missed["duplicate"], missed["record_core"], missed["record_all"]), (0.0, 1.0, 0.0))
+        false_flag = self.scores(case, duplicate_of="r1")
+        self.assertEqual((false_flag["duplicate"], false_flag["record_core"], false_flag["record_all"]),
+                         (0.0, 1.0, 0.0))
+
 
 class GradingPolicyTests(unittest.TestCase):
 

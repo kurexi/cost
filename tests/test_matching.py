@@ -18,8 +18,8 @@ class MatchingTests(unittest.TestCase):
     def test_near_spelling(self):
         self.assertTrue(matches("Grocries", "Groceries"))
 
-    def test_singular_finds_plural(self):
-        self.assertTrue(matches("grocery", "Groceries"))
+    def test_no_english_plural_stemming(self):
+        self.assertFalse(matches("grocery", "Groceries"))
         self.assertTrue(matches("Gift", "Gifts"))
         self.assertFalse(matches("Bus", "Bu"))
 

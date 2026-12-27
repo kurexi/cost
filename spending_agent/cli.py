@@ -65,7 +65,8 @@ def review(arguments):
         amount = (f"{decimal_string(int(row['amount_minor']), row['currency'] or 'XXX')} {row['currency']}"
                   if row["amount_minor"].isdigit() else "?")
         print(f"{row['created_at']}  {row['session']}  {row['status']:<18} {row['merchant'] or '—':<24} "
-              f"{amount:<14} {row['category'] or row['proposed_category'] or '—'}")
+              f"{amount:<14} {row['category'] or row['proposed_category'] or '—'}"
+              + (f"  duplicate of {row['duplicate_of']}" if row.get("duplicate_of") else ""))
 
 
 def parser():

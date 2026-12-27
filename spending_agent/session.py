@@ -271,6 +271,14 @@ def settle(draft, snapshot):
             if canonical not in draft.tags:
                 draft.tags.append(canonical)
             draft.proposed_tag = ""
+    if draft.duplicate_of:
+        clean = draft.duplicate_of.strip().strip("[]").strip()
+        matched = next((r.id for r in snapshot.records if r.id.casefold() == clean.casefold()), "") if clean else ""
+        if matched:
+            draft.duplicate_of = matched
+        else:
+            draft.problems.append(f"duplicateOf {draft.duplicate_of!r} is not a record in the ledger; cleared")
+            draft.duplicate_of = ""
     return draft
 
 
@@ -283,8 +291,8 @@ def _review_row(session):
             "payment_instrument": d.payment_instrument,
             "amount_minor": "" if d.amount_minor is None else str(d.amount_minor), "currency": d.currency,
             "date": d.date, "time": d.time, "category": d.category, "proposed_category": d.proposed_category,
-            "tags": ";".join(d.tags), "proposed_tag": d.proposed_tag, "note": d.note,
-            "confidence": f"{d.confidence:.2f}", "reasoning": d.reasoning,
+            "tags": ";".join(d.tags), "proposed_tag": d.proposed_tag, "duplicate_of": d.duplicate_of,
+            "note": d.note, "confidence": f"{d.confidence:.2f}", "reasoning": d.reasoning,
         })
     return row
 
@@ -356,7 +364,8 @@ def run_session(ledger, content, backend, config, hooks=None, session_id=None):
         hook.on_start(session)
     if session.phase != "done":
         prompt = contract.assemble_prompt(config.today, config.local_currency, session.snapshot.categories,
-                                          session.snapshot.tags, config.preferences, session.memory, content)
+                                          session.snapshot.tags, config.preferences, session.memory, content,
+                                          recent_records=session.snapshot.records)
         session.messages = [{"role": "system", "content": contract.INSTRUCTIONS},
                             {"role": "user", "content": prompt}]
         try:
@@ -387,6 +396,7 @@ def describe_draft(draft):
              + (f"   (proposed: {draft.proposed_category})" if draft.proposed_category else ""),
              f"tags               {', '.join(draft.tags) or '—'}"
              + (f"   (proposed: {draft.proposed_tag})" if draft.proposed_tag else ""),
+             *([f"duplicate of       {draft.duplicate_of}"] if draft.duplicate_of else []),
              f"note               {draft.note or '—'}",
              f"confidence         {draft.confidence:.2f}",
              f"reasoning          {draft.reasoning}"]

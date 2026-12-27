@@ -7,7 +7,9 @@ from spending_agent.backend import arguments_of, tool_calls_of, without_thinking
 
 class DraftTests(unittest.TestCase):
     def test_reasoning_is_the_first_field(self):
-        self.assertEqual(list(draft.answer_schema()["properties"])[0], "reasoning")
+        props = list(draft.answer_schema()["properties"])
+        self.assertEqual(props[0], "reasoning")
+        self.assertEqual(props[-1], "confidence")
 
     def test_every_text_field_is_bounded(self):
         for name, node in draft.answer_schema()["properties"].items():
@@ -59,7 +61,27 @@ class DraftTests(unittest.TestCase):
                                        "Monzo is a card.", "TESCO 12.40")
         for part in ("- Groceries", "- Work", "Use EUR in Dublin.", "Monzo is a card.", "TESCO 12.40"):
             self.assertIn(part, prompt)
+        self.assertNotIn("Recent records in the ledger", prompt)
         self.assertIn("Your memory is empty.", draft.assemble_prompt("2026-11-18", "GBP", [], [], [], " ", "x"))
+
+    def test_prompt_shows_recent_records_newest_first_and_capped(self):
+        from tests.fixtures import record
+        records = [record(f"r{i:02d}", f"2026-10-{i:02d}", f"Shop {i}", 100 * i, "Groceries",
+                          note='Milk "2L"' if i == 12 else "") for i in range(1, 13)]
+        prompt = draft.assemble_prompt("2026-11-18", "GBP", ["Groceries"], [], [], "", "x",
+                                       recent_records=records)
+        self.assertIn("Recent records in the ledger", prompt)
+        self.assertIn("[r12] 2026-10-12 | Shop 12", prompt)
+        self.assertIn("note: Milk '2L'", prompt)
+        self.assertNotIn('"', draft.format_record(records[-1]))
+        self.assertIn("[r03] 2026-10-03 | Shop 3", prompt)
+        self.assertNotIn("[r02]", prompt)
+        self.assertNotIn("[r01]", prompt)
+        self.assertLess(prompt.index("[r12]"), prompt.index("[r03]"))
+
+    def test_decode_reads_duplicate_of(self):
+        decoded = draft.decode_draft(json.dumps({"duplicateOf": "r12", "confidence": 0.8}))
+        self.assertEqual(decoded.duplicate_of, "r12")
 
     def test_decode_is_lenient(self):
         text = 'Sure! {"isSpending": "true", "merchant": "Tesco", "totalAmount": "£12.40", "currencyCode": "gbp", ' \
